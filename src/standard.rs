@@ -59,7 +59,7 @@ pub const STD: &[(&str, &str)] = &[
     ("druckserver.ausschluss", ""),
     ("observium.proxy", ""),
     ("intern.import_erledigt", "0"),
-    ("intern.update_repo", "Wortburrito/PrintStat"),
+    ("intern.update_repo", "Wolken-Group/PrintStat"),
     ("intern.update_token", ""),
     ("intern.update_proxy", ""),
     ("intern.update_auto", "1"),

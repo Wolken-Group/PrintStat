@@ -523,7 +523,7 @@ pub fn set_zugang(a: &Argumente) -> R<i32> {
     }
     zugang::schreiben(Path::new(&cred_pfad), &z.benutzer, &z.kennwort)?;
     zeile(&format!("Fertig: {} wurde angelegt.", cred_pfad));
-    zeile("Hinweis: SMTP-Kennwort, Kennwort der PFX-Datei und Geraete-PINs sind an den Schluessel dieses Rechners gebunden. Wurde die Datei fuer einen anderen Rechner angelegt, diese Werte in der Weboberflaeche neu eingeben.");
+    zeile("Hinweis: SMTP-Kennwort und Kennwort der PFX-Datei sind an den Schluessel dieses Rechners gebunden. Wurde die Datei fuer einen anderen Rechner angelegt, diese Werte in der Weboberflaeche neu eingeben.");
     let t = dienst::info(&name);
     if a.flag("neustarten") {
         if !t.existiert {

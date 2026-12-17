@@ -645,7 +645,7 @@ fn server_gegen_postgresql() {
         port,
         "PUT",
         "/api/update",
-        Some(r#"{"repo":"Wortburrito/PrintStat","auto":false,"token":"abc def"}"#),
+        Some(r#"{"repo":"Wolken-Group/PrintStat","auto":false,"token":"abc def"}"#),
     );
     assert_eq!(s, 400, "ungültiger Token: {t}");
     let (s, t) = http(
@@ -653,7 +653,7 @@ fn server_gegen_postgresql() {
         "PUT",
         "/api/update",
         Some(
-            r#"{"repo":"Wortburrito/PrintStat","proxy":"direkt","auto":false,"token":"ghp_geheim123"}"#,
+            r#"{"repo":"Wolken-Group/PrintStat","proxy":"direkt","auto":false,"token":"ghp_geheim123"}"#,
         ),
     );
     assert_eq!(s, 200, "{t}");

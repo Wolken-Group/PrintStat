@@ -27,7 +27,7 @@ use crate::util::{self, log, Jx};
 use crate::web::Ctx;
 use crate::{bail, einst, info, json, Err, Map, R, V};
 
-pub const STANDARD_REPO: &str = "Wortburrito/PrintStat";
+pub const STANDARD_REPO: &str = "Wolken-Group/PrintStat";
 const API_BASIS: &str = "https://api.github.com";
 /// Hoechste Groesse des Pakets und des darin enthaltenen Programms.
 const MAX_PAKET: u64 = 150 * 1024 * 1024;
@@ -156,7 +156,7 @@ fn speichern(b: &Map<String, V>, benutzer: &str) -> R<()> {
     let repo = b.s("repo").trim().to_string();
     if !repo.is_empty() && !repo_gueltig(&repo) {
         return Err(Err::user(
-            "Das Repository muss die Form Besitzer/Name haben, zum Beispiel Wortburrito/PrintStat.",
+            "Das Repository muss die Form Besitzer/Name haben, zum Beispiel Wolken-Group/PrintStat.",
         ));
     }
     let proxy = b.s("proxy").trim().to_string();
@@ -1415,7 +1415,7 @@ mod tests {
 
     #[test]
     fn eingaben_pruefen() {
-        assert!(repo_gueltig("Wortburrito/PrintStat"));
+        assert!(repo_gueltig("Wolken-Group/PrintStat"));
         assert!(repo_gueltig("a/b"));
         assert!(repo_gueltig("my-org/print_stat.v2"));
         for s in [
@@ -1507,7 +1507,7 @@ mod tests {
     fn beispiel_release(tag: &str) -> V {
         json!({
             "tag_name": tag, "name": "Version", "body": "Neu: Updatefunktion",
-            "html_url": "https://github.com/Wortburrito/PrintStat/releases/tag/x",
+            "html_url": "https://github.com/Wolken-Group/PrintStat/releases/tag/x",
             "published_at": "2026-12-14T10:00:00Z",
             "assets": [
                 {"id": 11, "name": format!("printstat-{tag}-windows-x64.zip"), "size": 1000, "digest": format!("sha256:{}", "1".repeat(64))},

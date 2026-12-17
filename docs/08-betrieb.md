@@ -39,7 +39,7 @@ Einstellungen unter Einstellungen > Update:
 
 | Einstellung | Bedeutung |
 | --- | --- |
-| Repository | `Besitzer/Name` des Repositorys mit den Releases (Vorgabe `Wortburrito/PrintStat`) |
+| Repository | `Besitzer/Name` des Repositorys mit den Releases (Vorgabe `Wolken-Group/PrintStat`) |
 | API-Token | Nur bei einem privaten Repository nötig, mit Leserechten auf das Repository (feingranularer Token: „Contents: Read-only“, klassisch: `repo`). Mit Token ist auch das Abfragelimit von GitHub höher. |
 | Proxy | Leer: Einstellung des Servers (`HTTPS_PROXY` u. a.), `direkt`: ohne Proxy, sonst `http://Server:Port` |
 | Automatische Suche | einmal täglich nach Updates suchen |
