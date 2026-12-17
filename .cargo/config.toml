@@ -1,0 +1,4 @@
+# Die Visual-C++-Laufzeit fest einbinden: Die .exe läuft dann auch auf Rechnern und
+# Terminalservern ohne installiertes „Visual C++ Redistributable“.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,9 @@
+# Geraeteliste fuer PrintStat (einmaliger Import beim ersten Start)
+# Eine IP-Adresse (oder ein Hostname) pro Zeile. Leerzeilen und Text hinter # werden ignoriert.
+# Optional dahinter, getrennt durch Leerzeichen, Tabulator oder Semikolon:  <IP> [Profil] [Community]
+#   Profil    Name aus import_snmp_profile.json (Einstellungen > SNMP-Profile). Fehlt es, wird es automatisch bestimmt (sysObjectID/sysDescr). "-" = nicht angegeben.
+#   Community SNMP-Community (Lesen). Fehlt sie, gilt die des Profils, sonst "public". Kein # und keine Leerzeichen darin.
+#   Beispiele:   192.0.2.20 | 192.0.2.5 mein-profil | 192.0.2.6 - meine-community
+# Die Datei wird nur beim allerersten Start gelesen (Geraeteliste leer). Danach Geraete im Browser pflegen (Einstellungen > Geraete verwalten).
+# Hier die IP-Adressen der Drucker eintragen, eine je Zeile, z. B.:
+# 192.0.2.10

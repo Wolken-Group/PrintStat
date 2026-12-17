@@ -1,0 +1,12 @@
+/target
+/dist
+*.swp
+.DS_Store
+# lokale Laufzeitdateien neben dem Programm
+/drucker_db.json
+/geheimnis.key
+/logs
+/zertifikate
+/server_*.lock
+/abfrage.lock
+/server.stop

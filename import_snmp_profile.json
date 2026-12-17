@@ -1,0 +1,562 @@
+{
+  "Hinweis": "Profile fuer die SNMP-Abfrage. Die Datei steckt in PrintStat.exe und wird nur beim ersten Start in die Datenbank uebernommen (Einstellungen > SNMP-Profile). Eine Datei mit dem Namen import_snmp_profile.json neben der Exe (oder --profil-datei) hat Vorrang. Enthalten: Canon, Brother, HP JetDirect, Xerox Phaser 3330, Oki, Samsung, Toshiba e-STUDIO und ein Standardprofil (Printer-MIB) als Rueckfall. Status, Papier und Fehler (aktuelle Alarme) lesen Canon und die beiden Printer-MIB-Profile aus der Standard-Printer-MIB; bei den uebrigen Profilen sind sie nicht eingetragen. Nur ASCII verwenden.",
+  "Profile": [
+    {
+      "Name": "canon-ir-adv",
+      "Beschreibung": "Canon imageRUNNER ADVANCE nur per SNMP: Zaehler aus der Canon-MIB (Tabelle 1.3.6.1.4.1.1602.1.11.1.4.1, Zeilenindex = Zaehler-Id), Geraetedaten, Status, Papierfaecher, Toner und aktuelle Alarme aus der Standard-Printer-MIB (RFC 3805). Abteilungs-IDs werden nicht abgefragt.",
+      "Hersteller": "Canon",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.1602"
+        ],
+        "SysDescrRegex": "(?i)canon"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 2000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1",
+          "1.3.6.1.4.1.1602.1.2.1.4.0"
+        ],
+        "Modell": [
+          "1.3.6.1.4.1.1602.1.1.1.1.0",
+          "1.3.6.1.2.1.25.3.2.1.3.1"
+        ],
+        "Name": [
+          "1.3.6.1.4.1.1602.1.1.1.2.0",
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Status": {
+        "Oid": "1.3.6.1.2.1.25.3.5.1.1.1"
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Tabelle": "1.3.6.1.4.1.1602.1.11.1.4.1",
+          "NameSpalte": 3,
+          "WertSpalte": 4
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "KlasseSpalte": 4,
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ],
+      "Papier": {
+        "Tabelle": "1.3.6.1.2.1.43.8.2.1",
+        "NameSpalte": 13,
+        "TypSpalte": 12,
+        "FuellstandSpalte": 10,
+        "MaximumSpalte": 9,
+        "MasseinheitSpalte": 3,
+        "KanteASpalte": 4,
+        "KanteBSpalte": 5
+      },
+      "Fehler": {
+        "Tabelle": "1.3.6.1.2.1.43.18.1.1",
+        "SchwereSpalte": 2,
+        "GruppeSpalte": 4,
+        "GruppenIndexSpalte": 5,
+        "CodeSpalte": 7,
+        "BeschreibungSpalte": 8,
+        "NurSchwere": [
+          3
+        ]
+      }
+    },
+    {
+      "Name": "printer-mib",
+      "Beschreibung": "Vorlage fuer beliebige Geraete mit Standard-Printer-MIB (RFC 3805): Seriennummer, Modell, Seitenzaehler, Verbrauchsmaterial. Hat keine Erkennung und wird nur verwendet, wenn es in geraete.txt angegeben ist. Zum Einrichten eines Herstellers kopieren, Name und Hersteller aendern, Erkennung ergaenzen und OIDs des Geraets (Walk) eintragen. Die Indizes .1 und .1.1 sind Standardwerte und koennen je Geraet abweichen.",
+      "Hersteller": "Allgemein",
+      "Snmp": {
+        "Version": "1"
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.1.1.0"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt (prtMarkerLifeCount)",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "KlasseSpalte": 4,
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ],
+      "Status": {
+        "Oid": "1.3.6.1.2.1.25.3.5.1.1.1"
+      },
+      "Papier": {
+        "Tabelle": "1.3.6.1.2.1.43.8.2.1",
+        "NameSpalte": 13,
+        "TypSpalte": 12,
+        "FuellstandSpalte": 10,
+        "MaximumSpalte": 9,
+        "MasseinheitSpalte": 3,
+        "KanteASpalte": 4,
+        "KanteBSpalte": 5
+      },
+      "Fehler": {
+        "Tabelle": "1.3.6.1.2.1.43.18.1.1",
+        "SchwereSpalte": 2,
+        "GruppeSpalte": 4,
+        "GruppenIndexSpalte": 5,
+        "CodeSpalte": 7,
+        "BeschreibungSpalte": 8,
+        "NurSchwere": [
+          3
+        ]
+      }
+    },
+    {
+      "Name": "brother-laser",
+      "Beschreibung": "Brother Laserdrucker und Multifunktionsgeraete (HL, DCP, MFC): Seitenzaehler, Seriennummer und Modell ueber Brother-MIB und Standard-Printer-MIB (RFC 3805). Trommel, Transfereinheit (Belt Unit) und Resttonerbehaelter kommen aus der Tabelle 1.3.6.1.2.1.43.11.1.1 (Restseiten werden als Prozent berechnet). Toner meldet die Printer-MIB bei Brother nur als -3 (unbekannt); die echten Tonerstaende stehen im privaten Textblock 1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0 (Eintraege Kennung 01 04 Wert, Wert/100 = Prozent; 6F Schwarz, 70 Cyan, 71 Magenta, 72 Gelb) und werden ueber VerbrauchsmaterialBlock ausgewertet. Bei Schwarzweiss-Modellen existiert nur 6F. Erkennung ueber die Herstellerkennung 1.3.6.1.4.1.2435 der Netzwerkkarte.",
+      "Hersteller": "Brother",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.2435"
+        ],
+        "SysDescrRegex": "(?i)brother"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.1.0",
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt (prtMarkerLifeCount)",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ],
+      "VerbrauchsmaterialBlock": [
+        {
+          "Oid": "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0",
+          "Eintraege": [
+            {
+              "Id": "6F",
+              "Art": "Toner",
+              "Farbe": "Schwarz",
+              "Teiler": 100
+            },
+            {
+              "Id": "70",
+              "Art": "Toner",
+              "Farbe": "Cyan",
+              "Teiler": 100
+            },
+            {
+              "Id": "71",
+              "Art": "Toner",
+              "Farbe": "Magenta",
+              "Teiler": 100
+            },
+            {
+              "Id": "72",
+              "Art": "Toner",
+              "Farbe": "Gelb",
+              "Teiler": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "hp-jetdirect",
+      "Beschreibung": "HP Drucker und Multifunktionsgeraete mit JetDirect-Netzwerkkarte (sysDescr 'HP ETHERNET MULTI-ENVIRONMENT,ROM none,JETDIRECT,JD153,EEPROM ...' sowie die Varianten JD115, ohne Zusatz und mit SN/PID). Seitenzaehler (gesamt, Farbe, Schwarzweiss), Seriennummer, Modell sowie Toner und Trommel ueber die Standard-Printer-MIB (RFC 3805) und die HP-LASERJET-COMMON-MIB. Die sysDescr beschreibt nur die Netzwerkkarte, das Druckermodell kommt aus hrDeviceDescr. Fehlende OIDs (z. B. Farbzaehler bei Schwarzweissmodellen) werden uebersprungen. Die Zaehler seiten_farbe und seiten_sw sind Zusatzwerte und in Einstellungen > Zaehler zuzuordnen.",
+      "Hersteller": "HP",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.11.2.3.9.1"
+        ],
+        "SysDescrRegex": "(?i)(HP ETHERNET MULTI-ENVIRONMENT|JETDIRECT)"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1",
+          "1.3.6.1.4.1.11.2.3.9.4.2.1.1.3.3.0"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.4.1.11.2.3.9.4.2.1.1.3.2.0",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        },
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.4.1.11.2.3.9.4.2.1.4.1.2.5.0"
+        },
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_farbe",
+          "Name": "Seiten Farbe",
+          "Oid": "1.3.6.1.4.1.11.2.3.9.4.2.1.4.1.2.7.0"
+        },
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_sw",
+          "Name": "Seiten Schwarzweiss",
+          "Oid": "1.3.6.1.4.1.11.2.3.9.4.2.1.4.1.2.6.0"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ]
+    },
+    {
+      "Name": "xerox-phaser-3330",
+      "Beschreibung": "Xerox Phaser 3330 (Schwarzweiss-Laserdrucker auf Samsung-Plattform). sysDescr z. B. 'Xerox Phaser 3330; SS 61.004.04.000, NC 4.00.50.71, UI V3.61.10.47, ME V0.00.39, CCOS 6.9.P'. Die Firmwarestaende (SS, NC, UI, ME, CCOS) sind bewusst nicht Teil der Erkennung, damit das Profil nach Updates weiter greift. Seitenzaehler, Seriennummer, Modell sowie Toner und Trommel ueber die Standard-Printer-MIB (RFC 3805). Zum Ausweiten auf weitere Modelle der Reihe das Muster unter Erkennung > SysDescrRegex anpassen. Nicht enthalten: herstellerspezifische Zaehlertabellen (Xerox 1.3.6.1.4.1.253.8.53, Samsung 1.3.6.1.4.1.236.11.5.11.53.11.2), weil sie fuer dieses Modell nicht belegt sind. Dafuer einen SNMP-Walk dieser Zweige am Geraet pruefen.",
+      "Hersteller": "Xerox",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.253.8.62.1.19.7.1.2.1"
+        ],
+        "SysDescrRegex": "(?i)^Xerox Phaser 3330\\b"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ]
+    },
+    {
+      "Name": "oki-printer",
+      "Beschreibung": "Oki-Drucker mit OkiLAN-Netzwerkkarte (sysDescr 'OKI OkiLAN 9400g ... Attached to C332' bzw. '8450e ... C331'). Die sysDescr nennt Karte und Anschlussmodell, das Druckermodell kommt aus hrDeviceDescr. Standard-Printer-MIB (RFC 3805): Seitenzaehler, Seriennummer, Modell (hrDeviceDescr, Rueckfall prtGeneralPrinterName), Toner und Trommel. Herstellerspezifische Zaehler sind nicht enthalten, weil sie fuer diese Modelle nicht belegt sind; dafuer einen SNMP-Walk des Herstellerzweigs am Geraet pruefen. Bei anderer SNMP-Community diese beim Geraet eintragen.",
+      "Hersteller": "Oki",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.2001"
+        ],
+        "SysDescrRegex": "(?i)\\bOKI\\b"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ]
+    },
+    {
+      "Name": "samsung-printer",
+      "Beschreibung": "Samsung-Drucker (sysDescr 'Samsung CLP-610 Series; ...' und 'Samsung CLP-680 Series; ...'). Die sysDescr enthaelt die Seriennummer als Text (S/N), die ein Profil nicht auslesen kann; sie kommt aus der Printer-MIB. Die Zaehlertabelle der Samsung-MIB (1.3.6.1.4.1.236.11.5.11.53.11.2, Wert in Spalte 7, Farbmodus in Spalte 6) liefert bei Farbmodellen Farb- und Schwarzweisszaehler, ist hier aber nicht eingebaut. Standard-Printer-MIB (RFC 3805): Seitenzaehler, Seriennummer, Modell (hrDeviceDescr, Rueckfall prtGeneralPrinterName), Toner und Trommel. Herstellerspezifische Zaehler sind nicht enthalten, weil sie fuer diese Modelle nicht belegt sind; dafuer einen SNMP-Walk des Herstellerzweigs am Geraet pruefen. Bei anderer SNMP-Community diese beim Geraet eintragen.",
+      "Hersteller": "Samsung",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.236.11.5"
+        ],
+        "SysDescrRegex": "(?i)^Samsung"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ]
+    },
+    {
+      "Name": "toshiba-estudio",
+      "Beschreibung": "Toshiba e-STUDIO (sysDescr 'TOSHIBA e-STUDIO388CP version ... kernel ... yocto'). Das Geraet meldet die Herstellerkennung 1.3.6.1.4.1.641.51.* (nicht die von Toshiba), deshalb gilt zusaetzlich der Text TOSHIBA in der sysDescr. Standard-Printer-MIB (RFC 3805): Seitenzaehler, Seriennummer, Modell (hrDeviceDescr, Rueckfall prtGeneralPrinterName), Toner und Trommel. Herstellerspezifische Zaehler sind nicht enthalten, weil sie fuer diese Modelle nicht belegt sind; dafuer einen SNMP-Walk des Herstellerzweigs am Geraet pruefen. Bei anderer SNMP-Community diese beim Geraet eintragen.",
+      "Hersteller": "Toshiba",
+      "Erkennung": {
+        "SysObjectIdPrefix": [
+          "1.3.6.1.4.1.641.51"
+        ],
+        "SysDescrRegex": "(?i)\\bTOSHIBA\\b"
+      },
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ]
+    },
+    {
+      "Name": "printer-mib-standard",
+      "Beschreibung": "Rueckfallprofil fuer alle Geraete, zu denen kein anderes Profil passt (Standard = true, wird erst nach allen Erkennungen verwendet; hoechstens ein Profil darf Standard sein). Hersteller 'Allgemein'. Fuer bekannte Hersteller ein eigenes Profil mit Erkennung anlegen, damit der Hersteller richtig gespeichert wird. Modell zuletzt aus der sysDescr. Standard-Printer-MIB (RFC 3805): Seitenzaehler, Seriennummer, Modell (hrDeviceDescr, Rueckfall prtGeneralPrinterName), Toner und Trommel. Herstellerspezifische Zaehler sind nicht enthalten, weil sie fuer diese Modelle nicht belegt sind; dafuer einen SNMP-Walk des Herstellerzweigs am Geraet pruefen. Bei anderer SNMP-Community diese beim Geraet eintragen.",
+      "Hersteller": "Allgemein",
+      "Standard": true,
+      "Snmp": {
+        "Version": "1",
+        "Port": 161,
+        "TimeoutMs": 3000,
+        "Wiederholungen": 1
+      },
+      "Geraet": {
+        "Seriennummer": [
+          "1.3.6.1.2.1.43.5.1.1.17.1"
+        ],
+        "Modell": [
+          "1.3.6.1.2.1.25.3.2.1.3.1",
+          "1.3.6.1.2.1.43.5.1.1.16.1",
+          "1.3.6.1.2.1.1.1.0"
+        ],
+        "Name": [
+          "1.3.6.1.2.1.1.5.0"
+        ],
+        "Standort": [
+          "1.3.6.1.2.1.1.6.0"
+        ]
+      },
+      "Zaehler": [
+        {
+          "Gruppe": "haupt",
+          "Id": "seiten_gesamt",
+          "Name": "Seiten gesamt",
+          "Oid": "1.3.6.1.2.1.43.10.2.1.4.1.1"
+        }
+      ],
+      "Verbrauchsmaterial": [
+        {
+          "Tabelle": "1.3.6.1.2.1.43.11.1.1",
+          "KlasseSpalte": 4,
+          "TypSpalte": 5,
+          "BeschreibungSpalte": 6,
+          "MaximumSpalte": 8,
+          "FuellstandSpalte": 9
+        }
+      ],
+      "Status": {
+        "Oid": "1.3.6.1.2.1.25.3.5.1.1.1"
+      },
+      "Papier": {
+        "Tabelle": "1.3.6.1.2.1.43.8.2.1",
+        "NameSpalte": 13,
+        "TypSpalte": 12,
+        "FuellstandSpalte": 10,
+        "MaximumSpalte": 9,
+        "MasseinheitSpalte": 3,
+        "KanteASpalte": 4,
+        "KanteBSpalte": 5
+      },
+      "Fehler": {
+        "Tabelle": "1.3.6.1.2.1.43.18.1.1",
+        "SchwereSpalte": 2,
+        "GruppeSpalte": 4,
+        "GruppenIndexSpalte": 5,
+        "CodeSpalte": 7,
+        "BeschreibungSpalte": 8,
+        "NurSchwere": [
+          3
+        ]
+      }
+    }
+  ]
+}

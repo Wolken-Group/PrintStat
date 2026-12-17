@@ -1,0 +1,30 @@
+name: Abhängigkeiten prüfen
+
+# Gleicht Cargo.lock mit der Datenbank bekannter Sicherheitslücken ab (RustSec, https://rustsec.org).
+# Läuft bei Änderungen an den Abhängigkeiten, einmal in der Woche und auf Wunsch von Hand.
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "Cargo.lock", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["Cargo.toml", "Cargo.lock", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo-audit installieren
+        run: cargo install cargo-audit --locked
+      # Bekannte Lücken brechen ab. Hinweise auf nicht mehr gepflegte Bibliotheken erscheinen als Warnung.
+      - name: Abhängigkeiten prüfen
+        run: cargo audit

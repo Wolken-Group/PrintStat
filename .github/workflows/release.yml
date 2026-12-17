@@ -1,0 +1,137 @@
+name: Release
+
+# Veröffentlicht bei einem Push auf main automatisch ein neues Release, sobald die Version in
+# Cargo.toml noch kein Release hat: Der Ablauf legt den Tag v<Version> an, baut den Windows-Installer
+# und Programme für Windows und Linux und hängt sie an das Release. Ohne neue Version passiert
+# nichts (Release von Hand: Actions > Release > Run workflow).
+# Neues Release also: Version in Cargo.toml (und Cargo.lock) hochsetzen, CHANGELOG.md ergänzen, pushen.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Nur ein Lauf gleichzeitig, damit zwei Pushes nicht dasselbe Release anlegen.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version prüfen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      neu: ${{ steps.v.outputs.neu }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hat die Version schon ein Release?
+        id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version in Cargo.toml nicht lesbar: '$version'"
+            exit 1
+          fi
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1 \
+             || gh release view "$tag" > /dev/null 2>&1; then
+            echo "neu=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Für $tag gibt es schon ein Release. Zum Veröffentlichen die Version in Cargo.toml erhöhen."
+          else
+            echo "neu=true" >> "$GITHUB_OUTPUT"
+            echo "Neu: $tag wird gebaut und veröffentlicht."
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    if: needs.version.outputs.neu == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, ext: .exe, target: x86_64-pc-windows-msvc }
+          - { name: linux-x64, os: ubuntu-latest, ext: "", target: x86_64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Ein Release gibt es nur, wenn die Tests bestehen (der Test gegen PostgreSQL läuft in ci.yml).
+      - name: Tests
+        run: cargo test --release --locked
+      - name: Installer bauen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) {
+            choco install innosetup --no-progress -y
+          }
+          ./installer/bauen.ps1
+      - name: Programm bauen
+        if: runner.os != 'Windows'
+        run: |
+          cargo build --release --locked
+          pwsh installer/drittlizenzen.ps1 ${{ matrix.target }}
+      - name: Paket schnüren
+        shell: bash
+        run: |
+          mkdir paket ausgabe
+          cp "target/release/printstat${{ matrix.ext }}" paket/
+          cp README.md CHANGELOG.md LICENSE schema.sql import_geraete.txt dist/THIRD-PARTY-LICENSES.txt paket/
+          (cd paket && 7z a "../ausgabe/printstat-${{ needs.version.outputs.tag }}-${{ matrix.name }}.zip" . > /dev/null)
+          if [ "$RUNNER_OS" = "Windows" ]; then cp dist/PrintStat-Setup-*.exe ausgabe/; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paket-${{ matrix.name }}
+          path: ausgabe/*
+          if-no-files-found: error
+
+  release:
+    name: Release veröffentlichen
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    # Schreibrechte hat nur dieser Schritt.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paket-*
+          path: ausgabe
+          merge-multiple: true
+      # Beschreibung: der Abschnitt zur Version aus CHANGELOG.md (Überschrift "## 0.13" oder "## 0.13.1").
+      # Fehlt er, erzeugt GitHub die Beschreibung aus den Änderungen seit dem letzten Release.
+      - name: Beschreibung aus CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          tag="${{ needs.version.outputs.tag }}"
+          version="${tag#v}"
+          awk -v v="$version" -v s="${version%.0}" '
+            /^## / { if (found) exit; t = $2; sub(/,$/, "", t); if (t == v || t == s) found = 1; next }
+            found { print }' CHANGELOG.md > beschreibung.md
+          if grep -q '[^[:space:]]' beschreibung.md; then
+            echo "leer=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "leer=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Kein Abschnitt für $version in CHANGELOG.md; GitHub erzeugt die Beschreibung."
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: PrintStat ${{ needs.version.outputs.tag }}
+          body_path: ${{ steps.notes.outputs.leer == 'false' && 'beschreibung.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.leer == 'true' }}
+          files: ausgabe/*

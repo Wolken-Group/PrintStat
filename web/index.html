@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Phillip Steffenhagen / bit-Systemberatung. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrintStat</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Muster fuer die Texturen (Druck, erzwungene Farben) -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <pattern id="dsTexA" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#e1e0d9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#52514e" stroke-width="2"/>
+    </pattern>
+    <pattern id="dsTexB" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(135)">
+      <rect width="6" height="6" fill="#e1e0d9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#52514e" stroke-width="2"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#/uebersicht" id="titel">PrintStat</a>
+    <nav class="tabs" id="nav" aria-label="Hauptmenue"></nav>
+    <div class="userbox">
+      <a class="btn klein primary" id="updateHinweis" href="#/einstellungen/update" hidden></a>
+      <button class="btn klein" id="themeBtn" type="button" title="Farbschema wechseln" aria-label="Farbschema wechseln">Hell/Dunkel</button>
+      <span id="benutzer"></span>
+      <button class="btn klein" id="abmeldenBtn" type="button" title="Von PrintStat abmelden" hidden>Abmelden</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <noscript>Diese Seite braucht JavaScript.</noscript>
+</main>
+
+<footer class="fuss">&copy; 2026 Phillip Steffenhagen / bit-Systemberatung &middot; Entwickelt mit Claude</footer>
+
+<div class="tooltip" id="tooltip" role="status"></div>
+
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
