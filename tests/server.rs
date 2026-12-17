@@ -426,11 +426,13 @@ fn server_gegen_postgresql() {
     let mut seed = cfg
         .connect(postgres::NoTls)
         .expect("Verbindung zur Testdatenbank");
+    // Die heutige Abfrage von 901 ist von jetzt (nicht fest 12:00): sonst gilt das Geraet je nach Tageszeit als
+    // "Nicht erreichbar" (mehr als 30 Minuten ohne Daten), und die Zaehler der Uebersicht stimmen nur vormittags
     seed.batch_execute(
         "INSERT INTO geraet (geraet_id, hersteller, seriennummer, name) OVERRIDING SYSTEM VALUE VALUES (901, 'Test', 'SN-T1', 'Testgeraet');
          INSERT INTO zaehler_typ (zaehlertyp_id, hersteller, kennung, name) OVERRIDING SYSTEM VALUE VALUES (901, 'Test', 'gesamt', 'Gesamt');
          INSERT INTO stat_zaehler_metrik (zaehlertyp_id, metrik) VALUES (901, 'gesamt');
-         WITH a AS (INSERT INTO abfrage (geraet_id, abfragezeitpunkt) SELECT 901, current_date - n + time '12:00' FROM generate_series(0, 2) n RETURNING abfrage_id, abfragezeitpunkt)
+         WITH a AS (INSERT INTO abfrage (geraet_id, abfragezeitpunkt) SELECT 901, CASE WHEN n = 0 THEN LOCALTIMESTAMP(0) ELSE current_date - n + time '12:00' END FROM generate_series(0, 2) n RETURNING abfrage_id, abfragezeitpunkt)
          INSERT INTO zaehler (abfrage_id, geraet_id, gruppe, pos, zaehlertyp_id, anzahl)
          SELECT abfrage_id, 901, 'haupt', 1, 901, CASE (current_date - abfragezeitpunkt::date) WHEN 2 THEN 1000 WHEN 1 THEN 1100 ELSE 1250 END FROM a;",
     )
