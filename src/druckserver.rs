@@ -23,6 +23,9 @@ use chrono::{Duration as CDur, Local, NaiveDateTime, Utc};
 use crate::util::{self, log, Jx};
 use crate::{anmeldung, bail, db, einst, json, prm, Err, Map, R, V};
 
+/// Quelle der Eintraege im Server-Protokoll
+const LOG: log::Quelle = log::Quelle("Druckserver");
+
 pub const LOG_NAME: &str = "Microsoft-Windows-PrintService/Operational";
 pub const LOG_ADMIN: &str = "Microsoft-Windows-PrintService/Admin";
 
@@ -80,10 +83,8 @@ struct Zustand {
     job_start: Option<Instant>,
     job_ergebnis: Option<Arc<Mutex<Option<DruckErgebnis>>>>,
     job_beendet: bool,
-    // Merker fuer Protokolleintraege
-    grund_log: String,
-    meldung: String,
-    ad_meldung: String,
+    // Merker fuer Protokolleintraege: Zustaende ("grund", "lauf", "ad") stehen nur bei einer Aenderung im Protokoll
+    wechsel: log::Wechsel,
 }
 
 static ST: LazyLock<Mutex<Zustand>> = LazyLock::new(|| {
@@ -103,9 +104,7 @@ static ST: LazyLock<Mutex<Zustand>> = LazyLock::new(|| {
         job_start: None,
         job_ergebnis: None,
         job_beendet: false,
-        grund_log: String::new(),
-        meldung: String::new(),
-        ad_meldung: String::new(),
+        wechsel: log::Wechsel::default(),
     })
 });
 
@@ -162,10 +161,9 @@ pub fn request_lauf() -> R<()> {
     Ok(())
 }
 
-fn set_grund(st: &mut Zustand, text: &str, stufe: &str) {
-    if st.grund_log != text {
-        st.grund_log = text.to_string();
-        log::write(stufe, &format!("Druckserver: {}", text));
+fn set_grund(st: &mut Zustand, text: &str, stufe: log::Stufe) {
+    if st.wechsel.geaendert("grund", text) {
+        LOG.eintrag(stufe, text);
     }
     st.grund = text.to_string();
 }
@@ -179,10 +177,10 @@ pub fn init(aus: bool) {
         st.aktiv = false;
         if aus {
             st.grund = "Der Server wurde mit --ohne-druckserver gestartet.".into();
-            log::info("Die Erfassung der Druckauftraege ist abgeschaltet (--ohne-druckserver).");
+            LOG.info("Die Erfassung der Druckauftraege ist abgeschaltet (--ohne-druckserver).");
         } else {
             st.grund = "Die Erfassung der Druckauftraege gibt es nur unter Windows (Ereignisprotokoll des Druckdienstes).".into();
-            log::info("Die Erfassung der Druckauftraege ist auf diesem System nicht verfuegbar (nur unter Windows).");
+            LOG.info("Die Erfassung der Druckauftraege ist auf diesem System nicht verfuegbar (nur unter Windows).");
         }
         return;
     }
@@ -218,7 +216,7 @@ pub fn takt() {
             set_grund(
                 &mut st,
                 "Die Erfassung ist ausgeschaltet (Einstellungen > Druckserver).",
-                "INFO",
+                log::Stufe::Info,
             );
             return;
         }
@@ -253,10 +251,7 @@ fn start_lauf() {
             st.laeuft = true;
         }
         Err(e) => {
-            log::fehler(&format!(
-                "Druckserver: Der Abruf konnte nicht gestartet werden: {}",
-                e
-            ));
+            LOG.fehler(&format!("Der Abruf konnte nicht gestartet werden: {}", e));
             st.laeuft = false;
         }
     }
@@ -279,9 +274,7 @@ fn schritt() {
         Some(r) => r,
         None => {
             if start.map(|s| s.elapsed().as_secs() > 900).unwrap_or(false) {
-                log::warn(
-                    "Druckserver: Der Abruf dauerte laenger als 15 Minuten und wurde aufgegeben.",
-                );
+                LOG.warn("Der Abruf dauerte laenger als 15 Minuten und wurde aufgegeben.");
                 let mut st = ST.lock().unwrap();
                 st.letzter = Some(DruckLetzter {
                     zeit: Some(util::jetzt()),
@@ -316,28 +309,27 @@ fn schritt() {
 
     // Protokoll: Fehler und Zustandswechsel, nicht jeder Abruf
     if res.ok {
-        if st.meldung != "ok" {
-            log::info(&format!(
-                "Druckserver: Erfassung laeuft ({} Ereignisse gelesen, {} neue Druckauftraege).",
+        if st.wechsel.geaendert("lauf", "ok") {
+            LOG.info(&format!(
+                "Erfassung laeuft ({} Ereignisse gelesen, {} neue Druckauftraege).",
                 res.gelesen, res.neu
             ));
-            st.meldung = "ok".into();
         }
-        set_grund(&mut st, "Die Erfassung laeuft.", "INFO");
+        set_grund(&mut st, "Die Erfassung laeuft.", log::Stufe::Info);
         // Hinweis zum Active Directory nur bei Aenderung melden (er kehrt alle 10 Minuten wieder, solange das Problem besteht)
         if !res.meldung.is_empty() {
-            if st.ad_meldung != res.meldung {
-                st.ad_meldung = res.meldung.clone();
-                log::warn(&format!("Druckserver: {}", res.meldung));
+            if st.wechsel.geaendert("ad", &res.meldung) {
+                LOG.warn(&res.meldung);
             }
         } else if res.ad_anzahl > 0 {
-            st.ad_meldung.clear();
+            st.wechsel.vergessen("ad");
         }
     } else {
-        let m = format!("fehler|{}", res.meldung);
-        if st.meldung != m {
-            st.meldung = m;
-            log::fehler(&format!("Druckserver: {}", res.meldung));
+        if st
+            .wechsel
+            .geaendert("lauf", &format!("fehler|{}", res.meldung))
+        {
+            LOG.fehler(&res.meldung);
         }
         st.grund = res.meldung;
     }
@@ -966,8 +958,8 @@ fn lauf() -> R<DruckErgebnis> {
 
     // Freigegebene Drucker dieses Rechners mit der Geraeteliste abgleichen, hoechstens alle 15 Minuten
     if let Err(e) = crate::druckerzuordnung::update_freigaben(900) {
-        log::warn(&format!(
-            "Druckserver: Die freigegebenen Drucker konnten nicht abgeglichen werden: {}",
+        LOG.warn(&format!(
+            "Die freigegebenen Drucker konnten nicht abgeglichen werden: {}",
             e.msg
         ));
     }
@@ -982,8 +974,8 @@ fn lauf() -> R<DruckErgebnis> {
     if faellig {
         ST.lock().unwrap().letztes_aufraeumen = Some(Instant::now());
         if let Err(e) = remove_alte_jobs() {
-            log::warn(&format!(
-                "Druckserver: Alte Auftraege konnten nicht geloescht werden: {}",
+            LOG.warn(&format!(
+                "Alte Auftraege konnten nicht geloescht werden: {}",
                 e.msg
             ));
         }
@@ -1096,6 +1088,7 @@ pub fn status_daten() -> R<V> {
         "aufbewahrung": einst::get_int("druckserver.aufbewahrung_tage", 180),
         "dokumentnamen": einst::get_bool("druckserver.dokumentnamen"),
         "adAbgleich": einst::get_bool("druckserver.ad_abgleich"),
+        "bereinigung": crate::druckbereinigung::status(),
         "jetzt": util::iso_zeit(&util::jetzt())
     }))
 }

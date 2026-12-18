@@ -78,7 +78,7 @@ Einstellungen sind nur für Administratoren änderbar. Alles liegt in der Datenb
 | --- | --- |
 | Allgemein | Titel, Administratoren, Schwellen für Toner „niedrig“ (Standard 20 %) und „kritisch“ (10 %), „Offline nach (Minuten)“ (30), „Inaktiv nach (Tagen)“ (14), Standardzeitraum (30 Tage), automatische Aktualisierung (300 Sekunden), Zwischenspeicher (120 Sekunden), Hot Cache, Aufbewahrung der Protokolle (30 Tage) |
 | Abfrage | Abfrage ein/aus, Intervall (5 Minuten), parallele Abfragen (8), Zeitlimit (300 Sekunden), Standard-Community (`public`) und SNMP-Version, Ping-Prüfung, Proxy für den Observium MIB Browser |
-| Druckserver | Erfassung der Druckaufträge, Abrufintervall, Aufbewahrung, Ausschlussliste |
+| Druckserver | Erfassung der Druckaufträge, Abrufintervall, Aufbewahrung, Ausschlussliste; Bereinigung der Druckwarteschlangen (Prüfintervall, Fristen für Fehler, Alter und hängende Aufträge) |
 | Standorte | die Standortliste (auch per Import) |
 | Zugriff | welche Gruppen welche Standorte sehen |
 | Geräte verwalten | Geräte, Namen, Standort, Raum, Profil, Community, Drucker des Druckservers |

@@ -416,6 +416,46 @@ fn server_gegen_postgresql() {
     let (s, t) = http(port, "POST", "/api/abfrage/jetzt", Some("{}"));
     assert_eq!(s, 409, "Mit --ohne-abfrage darf kein Lauf starten: {t}");
 
+    // Bereinigung der Druckwarteschlangen: Einstellungen werden geprueft und gespeichert, der Status nennt sie
+    let (s, t) = http(port, "GET", "/api/druckserver/status", None);
+    assert_eq!(s, 200, "{t}");
+    let status: serde_json::Value = serde_json::from_str(&t).unwrap();
+    assert_eq!(status["bereinigung"]["aktiv"], false, "{t}");
+    assert_eq!(status["bereinigung"]["nurWindows"], !cfg!(windows), "{t}");
+    assert_eq!(status["bereinigung"]["seitStart"]["spooler"], 0, "{t}");
+    let (s, t) = http(
+        port,
+        "PUT",
+        "/api/einstellungen",
+        Some(
+            r#"{"werte":{"druckbereinigung.aktiv":"1","druckbereinigung.alter_sekunden":"1800","druckbereinigung.haengend_sekunden":"0"}}"#,
+        ),
+    );
+    assert_eq!(s, 200, "{t}");
+    let (_, t) = http(port, "GET", "/api/einstellungen", None);
+    let werte: serde_json::Value = serde_json::from_str(&t).unwrap();
+    assert_eq!(werte["werte"]["druckbereinigung.aktiv"], "1", "{t}");
+    assert_eq!(
+        werte["werte"]["druckbereinigung.alter_sekunden"], "1800",
+        "{t}"
+    );
+    assert_eq!(
+        werte["werte"]["druckbereinigung.fehler_sekunden"], "30",
+        "Standardwert: {t}"
+    );
+    let (s, _) = http(
+        port,
+        "PUT",
+        "/api/einstellungen",
+        Some(r#"{"werte":{"druckbereinigung.alter_sekunden":"5"}}"#),
+    );
+    assert!(
+        (400..500).contains(&s),
+        "zu kurze Frist wird abgelehnt: {s}"
+    );
+    let (_, t) = http(port, "GET", "/api/druckserver/status", None);
+    assert!(t.contains("\"aktiv\":true"), "{t}");
+
     // ---------------- Daten hinter einem Balken ----------------
     // Ein Geraet mit drei Tagesstaenden: vorgestern 1000, gestern 1100, heute 1250 (Verbrauch gestern 100, heute 150)
     let mut cfg = postgres::Config::new();

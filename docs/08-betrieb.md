@@ -25,6 +25,20 @@ Die Auswertungen der Oberfläche (Übersicht, Geräte, Fehler, Material) rechnet
 - Abschalten: Einstellungen > Allgemein > „Hot Cache“ oder `allgemein.cache_sekunden = 0`. Dann rechnet der Server wie bisher beim Aufruf.
 - Der Kopf `X-Hot-Cache` der Antworten (`treffer`, `veraltet`, `berechnet`) und Einstellungen > System zeigen, ob und wie gut er arbeitet. Der Speicher liegt im Arbeitsspeicher; nach einem Neustart sind die Grundansichten nach wenigen Sekunden wieder da.
 
+## Protokoll
+
+Der Server schreibt sein Protokoll auf den Bildschirm und in den Ordner `logs` (`server_JJJJ-MM-TT.log`, eine Datei je Tag; die Aufbewahrung steht unter Einstellungen > Allgemein, Standard 30 Tage). Eine Zeile hat die Form
+
+```
+2026-12-18 12:00:07 [INFO] Druckbereinigung: Auftrag entfernt: Grund=Alter, Auftrag=5, Drucker="HP LaserJet", ...
+```
+
+- **Stufe:** `INFO` (normaler Ablauf), `WARN` (etwas ist nicht in Ordnung, der Betrieb läuft weiter) oder `FEHLER`. Das Menü Logs filtert danach.
+- **Quelle:** Meldungen des Druckservers und der Bereinigung beginnen mit ihrem Namen (`Druckserver:`, `Druckbereinigung:`). Das Suchfeld im Menü Logs filtert danach.
+- **Eine Zeile je Ereignis.** Zeilenumbrüche und Steuerzeichen in Namen (Drucker, Benutzer, Dokumente) ersetzt der Server, damit sich ein Eintrag nicht als mehrere ausgeben kann.
+- **Zustandsmeldungen** (zum Beispiel „Abruf fehlgeschlagen“) stehen nur, wenn sich der Zustand ändert, nicht bei jeder Wiederholung. Das hält das Protokoll lesbar, wenn ein Fehler stundenlang andauert.
+- **Angaben mit Namen=Wert:** Werte mit Leerzeichen, Komma oder Anführungszeichen stehen in Anführungszeichen.
+
 ## Update über GitHub
 
 PrintStat aktualisiert sich aus den Releases eines GitHub-Repositorys (Einstellungen > Update, nur für Administratoren).

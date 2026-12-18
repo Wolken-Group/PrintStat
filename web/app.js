@@ -3468,16 +3468,32 @@
           statusHost.appendChild(H('div', { class: 'muted', style: { fontSize: '12px', margin: '0 0 14px' }, text: 'Windows-Protokoll ' + lg.name + ': eingeschaltet, höchstens ' + DSC.fmt1(lg.maxMb) + ' MB' + (lg.groesseMb !== null && lg.groesseMb !== undefined ? ', aktuell ' + DSC.fmt1(lg.groesseMb) + ' MB' : '') + (lg.anzahl !== null && lg.anzahl !== undefined ? ', ' + fmt(lg.anzahl) + ' Einträge' : '') + '.' }));
         }
       }
+      var bereinigungHost = H('div');
+      function zeichneBereinigung(s) {
+        leeren(bereinigungHost);
+        var b = s.bereinigung || {}, l = b.letzter, sum = b.seitStart || {};
+        if (b.nurWindows) { bereinigungHost.appendChild(H('div', { class: 'banner' }, 'Die Bereinigung der Druckwarteschlangen gibt es nur auf einem Windows-Druckserver.')); return; }
+        var art = b.aus ? badge('inaktiv', 'Abgeschaltet') : !b.aktiv ? badge('inaktiv', 'Ausgeschaltet') : b.laeuft ? badge('ok', 'Läuft') : (l && !l.ok) ? badge('fehler', 'Fehler') : badge('ok', 'Aktiv');
+        var letzterText = l ? zeitDe(l.zeit) + ' (' + fmt(l.dauerMs) + ' ms)' : 'noch keiner';
+        var letzterZusatz = l ? fmt(l.gelesen) + ' Aufträge gelesen, ' + fmt(l.entfernt) + ' entfernt' : null;
+        var summe = sum.fehler + sum.alter + sum.haengend;
+        bereinigungHost.appendChild(H('div', { class: 'grid c3' },
+          tile('Bereinigung', art, b.aus ? 'Mit --ohne-druckserver abgeschaltet' : null),
+          tile('Letzter Lauf', H('span', { style: { fontSize: '18px' }, text: letzterText }), letzterZusatz),
+          tile('Entfernt seit Start', H('span', { text: fmt(summe) }), fmt(sum.fehler) + ' mit Fehler, ' + fmt(sum.alter) + ' zu alt, ' + fmt(sum.haengend) + ' hängend; Spooler ' + fmt(sum.spooler) + '× zurückgesetzt' + (sum.misslungen ? ', ' + fmt(sum.misslungen) + ' nicht entfernbar' : ''))));
+        if (b.aktiv && l && !l.ok && l.meldung) bereinigungHost.appendChild(H('div', { class: 'banner crit' }, H('b', { text: 'Letzter Lauf fehlgeschlagen. ' }), l.meldung));
+      }
       function aktualisiere() {
         if (gestoppt) return;
         if (!state.route || state.route.path !== '/einstellungen/druckserver' || document.querySelector('dialog[open]')) return;
-        api('/api/druckserver/status', { auto: true }).then(zeichneStatus).catch(function () { });
+        api('/api/druckserver/status', { auto: true }).then(function (x) { zeichneStatus(x); zeichneBereinigung(x); }).catch(function () { });
       }
       var timer = setInterval(function () {
         if (!state.route || state.route.path !== '/einstellungen/druckserver' || !document.body.contains(statusHost)) { gestoppt = true; clearInterval(timer); return; }
         aktualisiere();
       }, 5000);
       zeichneStatus(r[1]);
+      zeichneBereinigung(r[1]);
 
       var jetzt = H('button', { class: 'btn', type: 'button', text: 'Jetzt abrufen', onclick: function () {
         jetzt.disabled = true; leeren(abrufMsg);
@@ -3523,6 +3539,34 @@
         }).catch(function (er) { leeren(msg).appendChild(meldungBox('fehler', er.message)); }).then(function () { speichern.disabled = false; });
       });
       host.appendChild(H('div', { style: { marginTop: '16px' } }, card('Einstellungen der Erfassung', 'Gilt für den Server auf diesem Rechner.', form)));
+
+      var bel = {};
+      var bform = H('form', { class: 'formular' });
+      var ban = checkbox(w['druckbereinigung.aktiv'] === '1', 'Warteschlangen der Drucker regelmäßig bereinigen');
+      bel['druckbereinigung.aktiv'] = ban.box;
+      bform.appendChild(feld('Bereinigung', ban.label, 'Entfernt Aufträge, die eine Warteschlange blockieren oder nicht mehr gebraucht werden. Entfernte Aufträge werden nicht gedruckt und sind nicht wiederherzustellen. Standardmäßig ausgeschaltet. Der Server muss dafür mit den Rechten eines lokalen Administrators oder als SYSTEM laufen.'));
+      bel['druckbereinigung.intervall_sekunden'] = eingabe('number', w['druckbereinigung.intervall_sekunden'], { min: 10, max: 3600, style: { width: '110px' } });
+      bform.appendChild(feld('Prüfintervall (Sekunden)', bel['druckbereinigung.intervall_sekunden'], 'So oft werden die Warteschlangen aller Drucker dieses Servers geprüft.'));
+      bel['druckbereinigung.fehler_sekunden'] = eingabe('number', w['druckbereinigung.fehler_sekunden'], { min: 0, max: 86400, style: { width: '110px' } });
+      bform.appendChild(feld('Aufträge mit Fehler entfernen nach (Sekunden)', bel['druckbereinigung.fehler_sekunden'], 'Ein Auftrag mit dem Status „Error“ hält die Warteschlange an. Er wird entfernt, sobald er so lange in der Warteschlange steht. 0 = aus, sonst mindestens 5.'));
+      bel['druckbereinigung.alter_sekunden'] = eingabe('number', w['druckbereinigung.alter_sekunden'], { min: 0, max: 2592000, style: { width: '110px' } });
+      bform.appendChild(feld('Aufträge entfernen nach (Sekunden)', bel['druckbereinigung.alter_sekunden'], 'Aufträge, die so lange in der Warteschlange stehen, druckt niemand mehr. 3600 = 1 Stunde. 0 = aus, sonst mindestens 60.'));
+      bel['druckbereinigung.haengend_sekunden'] = eingabe('number', w['druckbereinigung.haengend_sekunden'], { min: 0, max: 2592000, style: { width: '110px' } });
+      bform.appendChild(feld('Spooler zurücksetzen nach (Sekunden)', bel['druckbereinigung.haengend_sekunden'], 'Steht ein Auftrag trotzdem so lange da (etwa im Status „Deleting“), hält der Server den Dienst „Druckwarteschlange“ kurz an, löscht die Spooldateien dieser Aufträge und alte temporäre Dateien und startet den Dienst wieder. Dabei kann etwa eine halbe Minute lang niemand drucken; das geschieht höchstens alle 10 Minuten. 7200 = 2 Stunden. 0 = aus, sonst mindestens 600.'));
+      var bmsg = H('div');
+      var bspeichern = H('button', { class: 'btn primary', type: 'submit', text: 'Speichern' });
+      bform.appendChild(H('div', { class: 'aktionen' }, bspeichern, H('a', { class: 'btn', href: '#/logs?q=Druckbereinigung', text: 'Protokoll der Bereinigung' }), bmsg));
+      bform.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var werte = {};
+        Object.keys(bel).forEach(function (k) { werte[k] = bel[k].type === 'checkbox' ? (bel[k].checked ? '1' : '0') : bel[k].value; });
+        bspeichern.disabled = true;
+        speichereEinstellungen({ werte: werte }).then(function () {
+          leeren(bmsg).appendChild(meldungBox('ok', 'Gespeichert. Die Bereinigung übernimmt die Werte beim nächsten Lauf.'));
+          setTimeout(function () { if (state.route && state.route.path === '/einstellungen/druckserver') render(); }, 900);
+        }).catch(function (er) { leeren(bmsg).appendChild(meldungBox('fehler', er.message)); }).then(function () { bspeichern.disabled = false; });
+      });
+      host.appendChild(H('div', { style: { marginTop: '16px' } }, card('Bereinigung der Druckwarteschlangen', 'Läuft auf dem Windows-Druckserver. Jeder entfernte Auftrag steht mit Grund, Nummer, Drucker, Benutzer und Zeit im Protokoll.', H('div', null, bereinigungHost, bform))));
 
       host.appendChild(H('div', { class: 'grid', style: { marginTop: '16px' } }, card('Datenschutz', null, H('div', null,
         H('p', { style: { marginTop: 0 }, text: 'Die Erfassung speichert, wer wann auf welchem Drucker wie viele Seiten gedruckt hat. Das sind personenbezogene Daten. Klären Sie den Einsatz vorher mit dem Datenschutz und, wenn vorhanden, mit der Personalvertretung, und informieren Sie die Benutzer.' }),

@@ -18,7 +18,7 @@ Nur unter Windows verfügbar sind diese Erfassung, der Abgleich mit dem Active D
 
 ## Wichtig zu wissen
 
-- Die Erfassung ist nach dem Einrichten **ausgeschaltet**. `--ohne-druckserver` beim Start schaltet sie für einen Start aus.
+- Die Erfassung ist nach dem Einrichten **ausgeschaltet**. `--ohne-druckserver` beim Start schaltet sie (und die [Bereinigung der Druckwarteschlangen](#bereinigung-der-druckwarteschlangen)) für einen Start aus.
 - Windows schreibt den **Dokumentnamen** nur ins Protokoll, wenn die Richtlinie „Allow job name in event logs“ (Computerkonfiguration > Administrative Vorlagen > Drucker; Registrierung `HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\ShowJobTitleInEventLogs` = 1) eingeschaltet ist (`printstat set-druckserver --dokumentnamen`). Der Server speichert Dokumentnamen außerdem nur, wenn das in Einstellungen > Druckserver ausdrücklich eingeschaltet wird.
 - Das Protokoll kennt **keine Farbinformation**. Die Seitenzahl enthält Kopien. Bei Aufträgen, die der Client selbst aufbereitet, kann sie 0 sein; die Statistik führt solche Aufträge getrennt als „ohne Seitenzahl“.
 - Der Server liest, was Windows noch aufbewahrt. Ist das Protokoll zu klein, gehen bei vielen Aufträgen Einträge verloren, bevor sie abgerufen werden (der Reiter Druckserver warnt bei einem sehr kleinen Protokoll).
@@ -36,6 +36,34 @@ Ein Druckauftrag nennt nur den Namen des Druckers auf dem Druckserver. Damit er 
 - **Von Hand** unter Einstellungen > **Geräte verwalten**: Schaltfläche „Drucker des Druckservers zuordnen …“ (alle Drucker mit Auswahl des Geräts) oder im Dialog „Gerät bearbeiten“ (Feld „Drucker auf dem Druckserver“). Eine Zuordnung von Hand bleibt beim Abgleich erhalten, auch „(kein Gerät)“.
 - Die Geräteliste zeigt je Gerät die zugeordneten Drucker. Der Abgleich läuft beim Öffnen der Geräteliste (höchstens alle 5 Minuten, die Seite erscheint dabei sofort und lädt die Drucker nach), im Lauf der Erfassung (alle 15 Minuten) und über „Drucker neu einlesen“. Drucker, die es auf dem Druckserver nicht mehr gibt, bleiben erhalten, solange Aufträge von ihnen gespeichert sind.
 - Die **Seite eines Geräts** zeigt die Karte „Letzte Druckaufträge“: Zeit, Benutzer (mit Link zur Benutzerseite), Arbeitsplatz, Seiten, Größe und, falls eingeschaltet, der Dokumentname, dazu die Summen im gewählten Zeitraum. Die Karte ist personenbezogen und deshalb **nur für Administratoren** sichtbar; der Server liefert die Daten auch nur ihnen. Sie zeigt, was über den Druckserver gedruckt wurde; Kopien und Drucke direkt am Gerät erscheinen dort nicht.
+
+## Bereinigung der Druckwarteschlangen
+
+Ein Auftrag mit Fehler hält die Warteschlange seines Druckers an, und manche Aufträge lassen sich nicht mehr löschen. Der Server kann die Warteschlangen aller Drucker des Druckservers deshalb regelmäßig prüfen und aufräumen. Die Bereinigung ist unabhängig von der Erfassung, **nach der Installation ausgeschaltet** und gehört zu Einstellungen > Druckserver (Karte „Bereinigung der Druckwarteschlangen“). Sie gibt es nur unter Windows.
+
+Je Prüfung (Standard: alle 60 Sekunden) gelten drei Stufen. Jede lässt sich mit dem Wert 0 ausschalten:
+
+| Stufe | Einstellung | Standard | Wirkung |
+|---|---|---|---|
+| Fehler | Aufträge mit Fehler entfernen nach | 30 Sekunden | Aufträge, deren Status „Error“ enthält (auch „Printing, Error“; so meldet Windows den Status), werden entfernt, sobald sie so lange in der Warteschlange stehen. |
+| Alter | Aufträge entfernen nach | 3600 Sekunden (1 Stunde) | Aufträge, die so lange in der Warteschlange stehen, werden entfernt. Ein Auftrag, der beide Bedingungen erfüllt, wird einmal entfernt (Grund „Fehler“). |
+| Hängend | Spooler zurücksetzen nach | 7200 Sekunden (2 Stunden) | Steht ein Auftrag trotz der ersten beiden Stufen so lange da (typisch: Status „Deleting“), wird der Dienst „Druckwarteschlange“ (Spooler) angehalten, die Spooldateien dieser Aufträge (`<Nummer, mindestens fünfstellig>.SPL` und `.SHD`, zum Beispiel `00012.SPL` für Auftrag 12) und alte temporäre Dateien (`*.tmp`, älter als diese Frist) im Spoolordner werden gelöscht, und der Dienst wird wieder gestartet. |
+
+Wichtig zu wissen:
+
+- **Entfernte Aufträge werden nicht gedruckt und lassen sich nicht wiederherstellen.** Aufträge, die schon im Status „Deleting“ stehen, überspringen die Stufen „Fehler“ und „Alter“ und kommen erst in der Stufe „Hängend“ an die Reihe.
+- Während der dritten Stufe kann etwa eine halbe Minute lang niemand drucken. Der Server setzt den Spooler deshalb höchstens alle 10 Minuten zurück, startet ihn auch nach Fehlern bis zu dreimal neu und lässt einen laufenden Eingriff beim Beenden des Servers zu Ende laufen. Scheitert das Starten, steht ein Fehler im Protokoll.
+- Der Spoolordner kommt aus der Registrierung (`DefaultSpoolDirectory`), sonst gilt `%SystemRoot%\System32\spool\PRINTERS`. Temporäre Dateien löscht der Server nur in einem Ordner, der `PRINTERS` heißt.
+- Der Server braucht dafür die Rechte eines lokalen Administrators; als geplante Aufgabe unter dem Konto SYSTEM (wie von `printstat install` eingerichtet) genügt das. Fehlen sie, steht die Fehlermeldung von Windows im Protokoll.
+- Die Bereinigung nutzt PowerShell mit dem Modul PrintManagement (`Get-PrintJob`, `Remove-PrintJob`), das auf Windows Server und Windows 10/11 mitgeliefert wird.
+
+**Protokoll.** Jede Handlung steht im Server-Protokoll (Menü Logs, Suchwort `Druckbereinigung`), ein Eintrag je Auftrag:
+
+```
+2026-12-18 12:00:07 [INFO] Druckbereinigung: Auftrag entfernt: Grund=Fehler, Auftrag=3, Drucker="HP LaserJet", Benutzer=mueller, Eingereicht="2026-12-18 11:59:20", Status=Error
+```
+
+Dazu kommen Einträge, wenn die Bereinigung ein- oder ausgeschaltet oder ihre Fristen geändert werden, wenn der Spooler angehalten und gestartet wird, und bei Fehlern (Warteschlange nicht lesbar, Auftrag nicht entfernbar, Spooler lässt sich nicht starten). Ein Fehler, der bei jeder Prüfung wiederkehrt, steht nur beim ersten Mal und noch einmal, wenn er verschwindet. Der **Dokumentname** steht nur im Protokoll, wenn „Dokumentnamen speichern“ eingeschaltet ist. Der Reiter zeigt den letzten Lauf und die Zahl der seit dem Start entfernten Aufträge.
 
 ## Druckweg: Druckserver oder direkt am Gerät
 

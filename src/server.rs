@@ -13,8 +13,8 @@ use crate::https::HTTPS;
 use crate::util::log;
 use crate::web::Ctx;
 use crate::{
-    abfrage, annahme, bericht, db, druckserver, einst, hotcache, http, https, info, sammlung, util,
-    zugang, Err, R, V,
+    abfrage, annahme, bericht, db, druckbereinigung, druckserver, einst, hotcache, http, https,
+    info, sammlung, util, zugang, Err, R, V,
 };
 
 pub struct ServerOptionen {
@@ -457,6 +457,7 @@ pub fn run(o: ServerOptionen) -> R<()> {
     }
     sammlung::init(o.ohne_abfrage);
     druckserver::init(o.ohne_druckserver);
+    druckbereinigung::init(o.ohne_druckserver);
     hotcache::starten();
     println!(
         "Beenden: Strg+C oder die Datei {} anlegen.",
@@ -491,9 +492,12 @@ pub fn run(o: ServerOptionen) -> R<()> {
         let t = std::panic::catch_unwind(|| {
             sammlung::takt();
             druckserver::takt();
+            druckbereinigung::takt();
         });
         if t.is_err() {
-            log::fehler("Fehler in der Hintergrundarbeit (Abfrage oder Druckserver).");
+            log::fehler(
+                "Fehler in der Hintergrundarbeit (Abfrage, Druckserver oder Druckbereinigung).",
+            );
             db::close();
         }
         let heute = util::heute();
@@ -525,6 +529,7 @@ pub fn run(o: ServerOptionen) -> R<()> {
     annahme::alle_schliessen();
     hotcache::stop();
     sammlung::stop();
+    druckbereinigung::stop();
     druckserver::stop();
     db::close();
     drop(srv);

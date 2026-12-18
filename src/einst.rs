@@ -449,6 +449,20 @@ pub fn zahl_bereich(name: &str, wert: &str, min: i64, max: i64) -> R<String> {
     }
 }
 
+/// Frist in Sekunden: 0 schaltet sie aus, sonst gilt der Bereich `min` bis `max`.
+pub fn frist_oder_aus(name: &str, wert: &str, min: i64, max: i64) -> R<String> {
+    match wert.trim().parse::<i64>() {
+        Ok(0) => Ok("0".into()),
+        Ok(z) if z >= min && z <= max => Ok(z.to_string()),
+        _ => bail!(
+            "{}: Bitte 0 (aus) oder eine ganze Zahl von {} bis {} eingeben.",
+            name,
+            min,
+            max
+        ),
+    }
+}
+
 /// Mehrzeilige Liste (Zeilen oder Semikolon) bereinigen: leere Zeilen und doppelte Eintraege entfallen.
 pub fn zeilen_liste(text: &str, max_laenge: usize) -> R<String> {
     let mut liste: Vec<String> = Vec::new();
@@ -645,6 +659,28 @@ pub fn test_wert(schluessel: &str, wert: &V) -> R<String> {
             }
             Ok(liste)
         }
+        "druckbereinigung.aktiv" => Ok(bool01(wert)),
+        "druckbereinigung.intervall_sekunden" => {
+            zahl_bereich("Pruefintervall (Sekunden)", &w, 10, 3600)
+        }
+        "druckbereinigung.fehler_sekunden" => frist_oder_aus(
+            "Auftraege mit Fehler entfernen nach (Sekunden, 0 = aus)",
+            &w,
+            5,
+            86_400,
+        ),
+        "druckbereinigung.alter_sekunden" => frist_oder_aus(
+            "Auftraege entfernen nach (Sekunden, 0 = aus)",
+            &w,
+            60,
+            2_592_000,
+        ),
+        "druckbereinigung.haengend_sekunden" => frist_oder_aus(
+            "Spooler zuruecksetzen nach (Sekunden, 0 = aus)",
+            &w,
+            600,
+            2_592_000,
+        ),
         _ => bail!("Unbekannte Einstellung: {}", schluessel),
     }
 }
@@ -898,5 +934,41 @@ mod tests {
         assert!(test_wert("allgemein.toner_warn", &V::String("0".into())).is_err());
         assert!(test_wert("gibtesnicht", &V::Null).is_err());
         assert_eq!(test_wert("login.nur_https", &V::Bool(true)).unwrap(), "1");
+    }
+
+    #[test]
+    fn druckbereinigung_pruefen() {
+        let t = |k: &str, w: &str| test_wert(k, &V::String(w.into()));
+        assert_eq!(t("druckbereinigung.aktiv", "1").unwrap(), "1");
+        assert_eq!(
+            t("druckbereinigung.intervall_sekunden", "60").unwrap(),
+            "60"
+        );
+        assert!(t("druckbereinigung.intervall_sekunden", "5").is_err());
+        assert!(t("druckbereinigung.intervall_sekunden", "0").is_err());
+        // Fristen: 0 = aus, sonst nur sinnvolle Werte
+        for k in [
+            "druckbereinigung.fehler_sekunden",
+            "druckbereinigung.alter_sekunden",
+            "druckbereinigung.haengend_sekunden",
+        ] {
+            assert_eq!(t(k, "0").unwrap(), "0", "{}", k);
+            assert!(t(k, "1").is_err(), "{}", k);
+            assert!(t(k, "-5").is_err(), "{}", k);
+            assert!(t(k, "abc").is_err(), "{}", k);
+            assert!(t(k, "99999999").is_err(), "{}", k);
+        }
+        assert_eq!(t("druckbereinigung.fehler_sekunden", "30").unwrap(), "30");
+        assert!(t("druckbereinigung.fehler_sekunden", "4").is_err());
+        assert_eq!(
+            t("druckbereinigung.alter_sekunden", " 3600 ").unwrap(),
+            "3600"
+        );
+        assert!(t("druckbereinigung.alter_sekunden", "59").is_err());
+        assert_eq!(
+            t("druckbereinigung.haengend_sekunden", "7200").unwrap(),
+            "7200"
+        );
+        assert!(t("druckbereinigung.haengend_sekunden", "599").is_err());
     }
 }

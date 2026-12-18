@@ -26,7 +26,7 @@ Optionen fuer run und install:\n\
   --nur-lokal               nur auf diesem Rechner erreichbar\n\
   --ohne-https              HTTPS auch dann nicht anbieten, wenn es eingestellt ist\n\
   --ohne-abfrage            keine automatische Abfrage der Drucker\n\
-  --ohne-druckserver        keine Erfassung der Druckauftraege (Windows-Druckserver)\n\
+  --ohne-druckserver        keine Erfassung und keine Bereinigung der Druckauftraege (Windows-Druckserver)\n\
   --geraete-datei <Pfad>    Geraeteliste, die beim Start einmalig importiert wird\n\
   --profil-datei <Pfad>     SNMP-Profile, die beim Start importiert werden\n\
   --administratoren <Liste> Konten oder Gruppen (DOMAENE\\Name), durch Komma getrennt\n\n\

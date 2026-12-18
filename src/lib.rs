@@ -19,6 +19,7 @@ pub mod benutzer;
 pub mod bericht;
 pub mod cfg;
 pub mod db;
+pub mod druckbereinigung;
 pub mod druckerzuordnung;
 pub mod druckserver;
 pub mod einst;

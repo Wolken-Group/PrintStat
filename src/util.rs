@@ -498,18 +498,56 @@ pub fn urlcode(t: &str) -> String {
 
 static LOG_SPERRE: Mutex<()> = Mutex::new(());
 
+/// Protokoll des Servers: eine Zeile je Eintrag in `logs/server_<Datum>.log`, dazu die Ausgabe auf der Konsole.
+///
+/// Aufbau einer Zeile: `JJJJ-MM-TT HH:MM:SS [STUFE] Quelle: Text`. Die Quelle (z. B. "Druckserver") steht als erstes Wort
+/// vor dem Doppelpunkt; in Logs > Server-Protokoll findet man sie mit dem Filter. Einzelwerte eines Eintrags (Auftrag,
+/// Drucker, Benutzer ...) stehen als `Name=Wert`, siehe [`felder`].
 pub mod log {
     use super::*;
 
-    pub fn write(level: &str, text: &str) {
-        // Ein Eintrag ist genau eine Zeile: Zeilenumbrueche und Steuerzeichen aus Daten (Namen, Adressen, Meldungen
-        // fremder Systeme) koennen keine zusaetzlichen Eintraege vortaeuschen.
-        let zeile = format!(
+    /// Wichtigkeit eines Eintrags.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Stufe {
+        Info,
+        Warn,
+        Fehler,
+    }
+
+    impl Stufe {
+        /// Text in der Protokollzeile.
+        pub fn text(self) -> &'static str {
+            match self {
+                Stufe::Info => "INFO",
+                Stufe::Warn => "WARN",
+                Stufe::Fehler => "FEHLER",
+            }
+        }
+
+        /// Stufe aus ihrem Text (Gross- und Kleinschreibung egal, auch WARNING und ERROR). Unbekanntes gilt als Info.
+        pub fn aus_text(t: &str) -> Stufe {
+            match t.trim().to_uppercase().as_str() {
+                "WARN" | "WARNUNG" | "WARNING" => Stufe::Warn,
+                "FEHLER" | "ERROR" | "KRITISCH" => Stufe::Fehler,
+                _ => Stufe::Info,
+            }
+        }
+    }
+
+    /// Eine Protokollzeile ohne Zeilenende. Ein Eintrag ist genau eine Zeile: Zeilenumbrueche und Steuerzeichen aus Daten
+    /// (Namen, Adressen, Meldungen fremder Systeme) koennen keine zusaetzlichen Eintraege vortaeuschen.
+    pub fn zeile(zeit: NaiveDateTime, stufe: Stufe, text: &str) -> String {
+        format!(
             "{} [{}] {}",
-            Local::now().format("%Y-%m-%d %H:%M:%S"),
-            level,
+            zeit.format("%Y-%m-%d %H:%M:%S"),
+            stufe.text(),
             einzeilig(text)
-        );
+        )
+    }
+
+    /// Einen Eintrag schreiben (Konsole und Tagesdatei).
+    pub fn eintrag(stufe: Stufe, text: &str) {
+        let zeile = zeile(Local::now().naive_local(), stufe, text);
         println!("{}", zeile);
         let ordner = CFG.log_ordner();
         if !ordner.is_empty() {
@@ -530,14 +568,106 @@ pub mod log {
             }
         }
     }
+
+    /// Eintrag mit der Stufe als Text (INFO, WARN, FEHLER). Fuer Aufrufer, die die Stufe erst zur Laufzeit bestimmen;
+    /// sonst `info`, `warn` und `fehler` bzw. `Quelle` verwenden.
+    pub fn write(level: &str, text: &str) {
+        eintrag(Stufe::aus_text(level), text)
+    }
     pub fn info(t: &str) {
-        write("INFO", t)
+        eintrag(Stufe::Info, t)
     }
     pub fn warn(t: &str) {
-        write("WARN", t)
+        eintrag(Stufe::Warn, t)
     }
     pub fn fehler(t: &str) {
-        write("FEHLER", t)
+        eintrag(Stufe::Fehler, t)
+    }
+
+    /// Programmteil, von dem Eintraege stammen. Sein Name steht als erstes Wort mit Doppelpunkt vor dem Text
+    /// (`Druckserver: Erfassung laeuft ...`), so muss ihn kein Aufrufer von Hand davorschreiben.
+    #[derive(Clone, Copy, Debug)]
+    pub struct Quelle(pub &'static str);
+
+    impl Quelle {
+        pub fn eintrag(&self, stufe: Stufe, text: &str) {
+            eintrag(stufe, &format!("{}: {}", self.0, text))
+        }
+        pub fn info(&self, text: &str) {
+            self.eintrag(Stufe::Info, text)
+        }
+        pub fn warn(&self, text: &str) {
+            self.eintrag(Stufe::Warn, text)
+        }
+        pub fn fehler(&self, text: &str) {
+            self.eintrag(Stufe::Fehler, text)
+        }
+    }
+
+    /// Einzelwerte eines Eintrags als `Name=Wert`, durch Komma getrennt. Werte mit Leerzeichen, Komma, Gleichheitszeichen,
+    /// Anfuehrungszeichen oder Rueckstrich (und leere Werte) stehen in Anfuehrungszeichen, darin sind `"` und `\` mit einem
+    /// Rueckstrich maskiert. So bleibt ein Eintrag eindeutig auslesbar, auch wenn Namen von Druckern oder Dokumenten
+    /// Sonderzeichen enthalten.
+    pub fn felder(paare: &[(&str, &str)]) -> String {
+        fn wert(v: &str) -> String {
+            let einfach = !v.is_empty()
+                && !v.chars().any(|c| {
+                    c.is_whitespace() || c.is_control() || matches!(c, ',' | '=' | '"' | '\\')
+                });
+            if einfach {
+                return v.to_string();
+            }
+            let mut o = String::with_capacity(v.len() + 2);
+            o.push('"');
+            for c in v.chars() {
+                if c == '"' || c == '\\' {
+                    o.push('\\');
+                }
+                o.push(c);
+            }
+            o.push('"');
+            o
+        }
+        paare
+            .iter()
+            .map(|(k, v)| format!("{}={}", k, wert(v)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Merkt je Schluessel den zuletzt gemeldeten Zustand. Ein Zustand, der bei jedem Lauf wiederkehrt (ein Fehler, solange er
+    /// besteht), soll nur einmal im Protokoll stehen: [`Wechsel::geaendert`] ist beim ersten Mal und bei jeder Aenderung wahr.
+    /// Die Synchronisation uebernimmt der Besitzer (meist liegt der Merker im Zustand des Programmteils hinter dessen Sperre).
+    #[derive(Default)]
+    pub struct Wechsel {
+        zustaende: HashMap<String, String>,
+    }
+
+    impl Wechsel {
+        /// Ist `zustand` neu fuer `schluessel`? Merkt ihn sich dabei.
+        pub fn geaendert(&mut self, schluessel: &str, zustand: &str) -> bool {
+            if self.zustaende.get(schluessel).map(|z| z.as_str()) == Some(zustand) {
+                return false;
+            }
+            self.zustaende
+                .insert(schluessel.to_string(), zustand.to_string());
+            true
+        }
+
+        /// Vergisst den Zustand: Die naechste Meldung gilt wieder als neu.
+        pub fn vergessen(&mut self, schluessel: &str) {
+            self.zustaende.remove(schluessel);
+        }
+
+        /// Vergisst alle Schluessel, fuer die `weg` wahr ist (z. B. Meldungen zu Auftraegen, die es nicht mehr gibt).
+        pub fn vergessen_wenn(&mut self, weg: impl Fn(&str) -> bool) {
+            self.zustaende.retain(|k, _| !weg(k));
+        }
+
+        /// Gibt es einen gemerkten Zustand?
+        pub fn bekannt(&self, schluessel: &str) -> bool {
+            self.zustaende.contains_key(schluessel)
+        }
     }
 
     pub fn alte_loeschen(tage: i64) {
@@ -957,6 +1087,87 @@ mod tests {
         );
         assert_eq!(einzeilig("a\tb\u{0}c\u{1b}[31m"), "a b?c?[31m");
         assert_eq!(einzeilig("x\u{202e}y\u{2028}z"), "x?y?z");
+    }
+
+    #[test]
+    fn protokoll_stufen_und_zeilen() {
+        use log::Stufe;
+        assert_eq!(Stufe::aus_text("info"), Stufe::Info);
+        assert_eq!(Stufe::aus_text("WARN"), Stufe::Warn);
+        assert_eq!(Stufe::aus_text("Warning"), Stufe::Warn);
+        assert_eq!(Stufe::aus_text("FEHLER"), Stufe::Fehler);
+        assert_eq!(Stufe::aus_text("error"), Stufe::Fehler);
+        assert_eq!(Stufe::aus_text("irgendwas"), Stufe::Info);
+        let zeit = NaiveDate::from_ymd_opt(2026, 3, 2)
+            .unwrap()
+            .and_hms_opt(7, 15, 42)
+            .unwrap();
+        // Format der Zeile bleibt: Zeit, [STUFE], Text (so liest es die Oberflaeche in livelog.rs)
+        assert_eq!(
+            log::zeile(zeit, Stufe::Warn, "Druckserver: Test"),
+            "2026-03-02 07:15:42 [WARN] Druckserver: Test"
+        );
+        // und bleibt eine Zeile, auch wenn der Text einen Umbruch enthaelt
+        assert_eq!(
+            log::zeile(zeit, Stufe::Info, "a\n2026-01-01 00:00:00 [INFO] b"),
+            "2026-03-02 07:15:42 [INFO] a\\n2026-01-01 00:00:00 [INFO] b"
+        );
+    }
+
+    #[test]
+    fn protokollfelder() {
+        assert_eq!(
+            log::felder(&[
+                ("ID", "12"),
+                ("Drucker", "HP LaserJet"),
+                ("Benutzer", "mueller")
+            ]),
+            "ID=12, Drucker=\"HP LaserJet\", Benutzer=mueller"
+        );
+        // Leere Werte, Komma, Gleichheitszeichen, Anfuehrungszeichen und Rueckstrich werden eindeutig maskiert
+        assert_eq!(
+            log::felder(&[
+                ("A", ""),
+                ("B", "x,y"),
+                ("C", "a=b"),
+                ("D", "sag \"hallo\""),
+                ("E", r"\\srv\pq")
+            ]),
+            r#"A="", B="x,y", C="a=b", D="sag \"hallo\"", E="\\\\srv\\pq""#
+        );
+        assert_eq!(log::felder(&[]), "");
+        // Ein Umbruch im Wert wird erst in der Zeile unschaedlich gemacht (einzeilig), das Anfuehrungszeichen bleibt davor
+        let t = log::felder(&[("Dokument", "a\nb")]);
+        assert_eq!(einzeilig(&t), "Dokument=\"a\\nb\"");
+    }
+
+    #[test]
+    fn protokoll_wechsel() {
+        let mut w = log::Wechsel::default();
+        assert!(w.geaendert("lauf", "ok"), "erste Meldung ist neu");
+        assert!(
+            !w.geaendert("lauf", "ok"),
+            "gleicher Zustand: nichts melden"
+        );
+        assert!(w.geaendert("lauf", "fehler|x"), "anderer Zustand: melden");
+        assert!(!w.geaendert("lauf", "fehler|x"));
+        assert!(
+            w.geaendert("lauf", "fehler|y"),
+            "anderer Fehlertext: melden"
+        );
+        // Schluessel sind unabhaengig
+        assert!(w.geaendert("ad", "fehler|x"));
+        // Nach dem Vergessen gilt derselbe Zustand wieder als neu
+        w.vergessen("lauf");
+        assert!(!w.bekannt("lauf"));
+        assert!(w.geaendert("lauf", "fehler|y"));
+        // Mehrere auf einmal vergessen
+        assert!(w.geaendert("auftrag:1", "x"));
+        assert!(w.geaendert("auftrag:2", "x"));
+        w.vergessen_wenn(|k| k.starts_with("auftrag:") && k != "auftrag:2");
+        assert!(!w.bekannt("auftrag:1"));
+        assert!(w.bekannt("auftrag:2"));
+        assert!(w.bekannt("ad"));
     }
 
     #[test]

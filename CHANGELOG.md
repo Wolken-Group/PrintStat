@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.18 (18.12.2026)
+
+Neu: **Bereinigung der Druckwarteschlangen** auf dem Windows-Druckserver, und **überarbeitetes Protokoll**.
+
+- **Bereinigung** (`druckbereinigung.rs`, Einstellungen > Druckserver). Der Server prüft die Warteschlangen aller Drucker in einem festen Abstand (Standard 60 Sekunden) und entfernt Aufträge mit Fehler (Standard nach 30 Sekunden), zu alte Aufträge (nach 1 Stunde) und hängende Aufträge: Steht ein Auftrag länger als 2 Stunden da, hält der Server den Spooler an, löscht die Spooldateien dieser Aufträge und alte temporäre Dateien und startet den Spooler wieder (höchstens alle 10 Minuten). Aufträge im Status „Deleting“ sind von den ersten beiden Stufen ausgenommen. Jede Stufe lässt sich mit 0 ausschalten. **Die Bereinigung ist nach dem Update ausgeschaltet**, weil sie Aufträge unwiderruflich entfernt; sie braucht Administratorrechte (der Dienst läuft als SYSTEM). Neue Einstellungen: `druckbereinigung.aktiv`, `.intervall_sekunden`, `.fehler_sekunden`, `.alter_sekunden`, `.haengend_sekunden`. `--ohne-druckserver` schaltet sie ebenfalls ab. Der Reiter Druckserver zeigt den letzten Lauf und die Zahl der entfernten Aufträge, die Statusabfrage `/api/druckserver/status` liefert sie als `bereinigung`.
+- **Protokoll der Bereinigung.** Alles steht im Server-Protokoll mit dem Präfix `Druckbereinigung:`: ein Eintrag je entferntem Auftrag (Grund, Nummer, Drucker, Benutzer, Zeit, Status; der Dokumentname nur, wenn „Dokumentnamen speichern“ eingeschaltet ist), Anhalten und Starten des Spoolers sowie Fehler. Wiederkehrende Fehler stehen nur einmal.
+- **Protokoll allgemein** (`util::log`). Das Zeilenformat bleibt, Dateien und Livelog sind unverändert lesbar. Neu: Stufen als Typ (`Stufe`), Quellen mit festem Präfix (`Quelle`), einheitliche `Name=Wert`-Angaben (`felder`) und die Hilfe `Wechsel`, die Zustandsmeldungen nur beim Wechsel schreibt. Jede Zeile wird einzeilig geschrieben (Zeilenumbrüche und Steuerzeichen in Namen können keinen zweiten Eintrag vortäuschen). Der Druckserver nutzt die neuen Mittel; seine Meldungen tragen jetzt alle den Präfix `Druckserver:`.
+
 ## 0.17 (17.12.2026)
 
 Entfernt: **Abfrage der Abteilungs-IDs und Remote UI der Canon-Geräte.** Maßgeblich für alle Berechnungen sind die SNMP-Zähler; Status, Papier, Toner und Fehlermeldungen kommen ebenfalls per SNMP.

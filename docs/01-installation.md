@@ -63,7 +63,7 @@ Als Administrator bzw. root:
 | `--nur-lokal` | nur auf diesem Rechner erreichbar |
 | `--ohne-https` | HTTPS für diesen Start nicht anbieten |
 | `--ohne-abfrage` | keine automatische Abfrage der Drucker |
-| `--ohne-druckserver` | keine Erfassung der Druckaufträge |
+| `--ohne-druckserver` | keine Erfassung und keine Bereinigung der Druckaufträge |
 | `--geraete-datei <Pfad>` | Geräteliste, die beim Start einmalig importiert wird |
 | `--profil-datei <Pfad>` | SNMP-Profile, die beim Start importiert werden |
 | `--administratoren <Liste>` | Konten oder Gruppen (`DOMAENE\Name`), durch Komma getrennt |
