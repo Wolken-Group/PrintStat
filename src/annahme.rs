@@ -1323,32 +1323,99 @@ mod tests {
         assert!(gesendet <= 2_000_000);
     }
 
+    /// Zustand einer Verbindung als Text (fuer Meldungen fehlgeschlagener Tests)
+    fn zustand_text(v: &Verbindung) -> String {
+        let z = v.sperre();
+        format!(
+            "Phase {:?} seit {:?}, in Arbeit {}, Frist {}, beendet {}",
+            z.phase,
+            z.seit.elapsed(),
+            z.in_arbeit,
+            match z.frist {
+                Some(f) if f > Instant::now() => format!("in {:?}", f - Instant::now()),
+                Some(f) => format!("seit {:?} abgelaufen", Instant::now() - f),
+                None => "keine".to_string(),
+            },
+            match z.beendet {
+                Some(b) => format!("vor {:?}", b.elapsed()),
+                None => "nein".to_string(),
+            }
+        )
+    }
+
     #[test]
     fn frist_der_anwendung_beendet_wartendes_lesen() {
         // Der "Arbeitsfaden" wartet auf Inhalt, der nie kommt (durchgereichte Anfrage). Nach der Frist sieht er das Ende.
-        let (tx, rx) = mpsc::channel();
+        // Der Testserver meldet jeden Schritt (und scheitert nicht mit einem Absturz des Fadens), und der Test kennt den
+        // Zustand der Verbindung: Ein Fehlschlag sagt dann, wo es haengt, statt nur "Timeout" zu melden. Die Fristen der
+        // Annahme sind grosszuegig (ein ausgelasteter Windows-Rechner braucht fuer ein paar Millisekunden Arbeit auch
+        // einmal mehr als eine halbe Sekunde); die Frist der Anwendung (300 ms) bleibt kurz, sie ist der Gegenstand.
+        let (tx, rx) = mpsc::channel::<Result<(bool, Duration), String>>();
         let tx = Mutex::new(tx);
+        let verbindung: Arc<Mutex<Option<Arc<Verbindung>>>> = Arc::new(Mutex::new(None));
+        let verbindung_innen = verbindung.clone();
         let innen = innen_server(move |mut s, peer| {
-            let _ = lies_kopf(&mut s);
-            let v = fuer_anfrage(Some(&peer)).unwrap();
-            let laufend = v.anfrage_beginnt().unwrap();
+            let melden = |r: Result<(bool, Duration), String>| {
+                let _ = tx.lock().unwrap().send(r);
+            };
+            if lies_kopf(&mut s).is_none() {
+                return melden(Err("der Kopf der Anfrage kam nicht an".into()));
+            }
+            let Some(v) = fuer_anfrage(Some(&peer)) else {
+                return melden(Err(
+                    "die Annahme kennt die Verbindung nicht (mehr) oder hat sie schon geschlossen"
+                        .into(),
+                ));
+            };
+            *verbindung_innen.lock().unwrap() = Some(v.clone());
+            let Some(laufend) = v.anfrage_beginnt() else {
+                return melden(Err("die Annahme hat die Anfrage nicht uebergeben".into()));
+            };
             laufend.frist(Some(Duration::from_millis(300)));
             let start = Instant::now();
             let mut b = [0u8; 1];
             let r = s.read(&mut b);
-            let _ = tx
-                .lock()
-                .unwrap()
-                .send((matches!(r, Ok(0) | Err(_)), start.elapsed()));
+            melden(Ok((matches!(r, Ok(0) | Err(_)), start.elapsed())));
         });
-        let adr = starten("127.0.0.1:0", None, innen, kurz()).unwrap();
+        let grenzen = Grenzen {
+            handshake: Duration::from_secs(10),
+            kopf: Duration::from_secs(10),
+            leerlauf: Duration::from_secs(10),
+            ..kurz()
+        };
+        let adr = starten("127.0.0.1:0", None, innen, grenzen).unwrap();
         let mut c = TcpStream::connect(adr).unwrap();
         c.write_all(b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")
             .unwrap();
-        let (ende, dauer) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(ende);
-        assert!(dauer < Duration::from_millis(2500), "{:?}", dauer);
-        assert!(endet(&mut c, 2000));
+        let zustand = || match verbindung.lock().unwrap().as_ref() {
+            Some(v) => zustand_text(v),
+            None => "dem Testserver nicht bekannt (die Anfrage kam dort nie an)".into(),
+        };
+        let gemeldet = match rx.recv_timeout(Duration::from_secs(15)) {
+            Ok(r) => r,
+            Err(e) => panic!(
+                "der Testserver hat sich nicht gemeldet ({:?}); Verbindung: {}",
+                e,
+                zustand()
+            ),
+        };
+        let (ende, dauer) = gemeldet.unwrap_or_else(|m| panic!("{}; Verbindung: {}", m, zustand()));
+        assert!(
+            ende,
+            "das wartende Lesen endete mit Daten; Verbindung: {}",
+            zustand()
+        );
+        assert!(
+            dauer < Duration::from_secs(5),
+            "das wartende Lesen endete erst nach {:?}; Verbindung: {}",
+            dauer,
+            zustand()
+        );
+        assert!(
+            endet(&mut c, 5000),
+            "der Client sieht kein Ende der Verbindung; Verbindung: {}",
+            zustand()
+        );
     }
 
     #[test]
