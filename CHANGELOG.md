@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.18.1 (18.12.2026)
+
+Behoben: **Active-Directory-Abgleich der Druckserver-Erfassung** brach bei einem einzelnen Fehler ab, und die Oberfläche zeigte die rohe PowerShell-Meldung.
+
+- **Fehler je Benutzer statt je Stapel.** Meldete das Verzeichnis bei einer Suche „Der Verzeichnisdienst ist nicht verfügbar“ (Domänencontroller kurz nicht erreichbar), scheiterte der ganze Stapel von bis zu 60 Benutzern, und keiner bekam Namen. Jetzt wird jeder Benutzer einzeln abgefragt, bis zu dreimal mit einem neuen Suchobjekt (der Server sucht sich dabei einen erreichbaren Controller). Gescheiterte Benutzer werden nicht als „nicht gefunden“ gespeichert, sondern beim nächsten Abgleich erneut abgefragt. Scheitern zwei Benutzer hintereinander, bricht der Stapel ab; dann gilt wie bisher die Pause von 10 Minuten. Die Suchobjekte werden freigegeben.
+- **Verständliche Meldung.** Der Hinweis im Reiter Druckserver zeigt nur noch den Text von Windows („Der Verzeichnisdienst ist nicht verfügbar.“), ohne „In Zeile:11 Zeichen:3 + …“ und ohne die Hülle der Ausnahme (`Ausnahme beim Aufrufen von "FindOne" …`), einzeilig und höchstens 300 Zeichen. Scheitern nur einzelne Benutzer, steht dort „Bei 3 von 60 Benutzern ist die Abfrage fehlgeschlagen: …“ mit dem Hinweis, dass sie erneut abgefragt werden. Die Statusabfrage `/api/druckserver/status` liefert dafür das neue Feld `adTeilweise`.
+
+**Getestet:** Kürzung der Meldung (deutsche und englische PowerShell-Ausgabe) in einem Test; Format und Clippy unter Linux. **Nicht geprüft:** die Abfrage selbst gegen ein echtes Active Directory (nur Windows), insbesondere das Verhalten bei einem tatsächlich ausgefallenen Controller.
+
 ## 0.18 (18.12.2026)
 
 Neu: **Bereinigung der Druckwarteschlangen** auf dem Windows-Druckserver, und **überarbeitetes Protokoll**.

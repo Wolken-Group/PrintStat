@@ -23,6 +23,7 @@ Nur unter Windows verfügbar sind diese Erfassung, der Abgleich mit dem Active D
 - Das Protokoll kennt **keine Farbinformation**. Die Seitenzahl enthält Kopien. Bei Aufträgen, die der Client selbst aufbereitet, kann sie 0 sein; die Statistik führt solche Aufträge getrennt als „ohne Seitenzahl“.
 - Der Server liest, was Windows noch aufbewahrt. Ist das Protokoll zu klein, gehen bei vielen Aufträgen Einträge verloren, bevor sie abgerufen werden (der Reiter Druckserver warnt bei einem sehr kleinen Protokoll).
 - Das Konto des Servers braucht Leserecht auf das Protokoll (Administrator, SYSTEM oder „Ereignisprotokollleser“). Der Active-Directory-Abgleich liest Anzeigenamen mit dem Konto des Servers (gewöhnliche Leserechte reichen) und lässt sich in den Einstellungen abschalten.
+- Ist das Verzeichnis kurz nicht erreichbar („Der Verzeichnisdienst ist nicht verfügbar“), fragt der Server jeden Benutzer bis zu dreimal ab und überspringt gescheiterte Benutzer; sie kommen beim nächsten Abgleich wieder dran. Scheitern zwei Benutzer hintereinander, bricht er den Stapel ab und versucht es nach 10 Minuten erneut. Der Hinweis im Reiter Druckserver nennt nur die Meldung von Windows, ohne die Stelle im Skript.
 
 ## Datenschutz
 

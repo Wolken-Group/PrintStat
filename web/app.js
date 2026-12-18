@@ -3455,7 +3455,7 @@
           tile('Benutzer', H('span', { text: fmt(s.benutzer) }), fmt(s.benutzerAd) + ' mit Daten aus dem Active Directory')));
         if (s.aktiv && st.grund && st.letzter && !st.letzter.ok) statusHost.appendChild(H('div', { class: 'banner crit' }, H('b', { text: 'Abruf fehlgeschlagen. ' }), st.grund));
         else if (s.aktiv && st.grund && !st.laeuft && !st.letzter) statusHost.appendChild(H('div', { class: 'banner' }, st.grund));
-        if (st.adFehler) statusHost.appendChild(H('div', { class: 'banner warn' }, H('b', { text: 'Active Directory: ' }), st.adFehler + ' Die Namen der Benutzer bleiben leer, die Statistik funktioniert trotzdem.'));
+        if (st.adFehler) statusHost.appendChild(H('div', { class: 'banner warn' }, H('b', { text: 'Active Directory: ' }), st.adFehler + (st.adTeilweise ? ' Die betroffenen Benutzer werden beim nächsten Abgleich erneut abgefragt, die Statistik funktioniert trotzdem.' : ' Die Namen der Benutzer bleiben leer, die Statistik funktioniert trotzdem.')));
         if (lg.zustand && lg.zustand !== 'ok') {
           var b = H('div', { class: 'banner ' + (lg.zustand === 'klein' ? 'warn' : 'crit') }, H('b', { text: 'Windows-Protokoll: ' }), LOGTEXT[lg.zustand] || '', lg.zustand === 'fehler' && lg.fehler ? ' ' + lg.fehler : '');
           if (lg.zustand === 'aus' || lg.zustand === 'klein' || lg.zustand === 'zugriff') {

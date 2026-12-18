@@ -73,6 +73,8 @@ struct Zustand {
     anforderung: bool,
     grund: String,
     ad_fehler: String,
+    // true: nur einzelne Benutzer waren nicht abfragbar (ad_fehler nennt die Zahl); false: Abfrage insgesamt gescheitert
+    ad_teilweise: bool,
     naechster: Option<Instant>,
     naechster_zeit: Option<NaiveDateTime>,
     letzter: Option<DruckLetzter>,
@@ -95,6 +97,7 @@ static ST: LazyLock<Mutex<Zustand>> = LazyLock::new(|| {
         anforderung: false,
         grund: "Noch nicht gestartet.".into(),
         ad_fehler: String::new(),
+        ad_teilweise: false,
         naechster: None,
         naechster_zeit: None,
         letzter: None,
@@ -141,7 +144,8 @@ pub fn status() -> V {
         "naechster": st.naechster_zeit.map(|z| util::iso_zeit(&z)),
         "letzter": letzter,
         "gesamtNeu": st.gesamt_neu,
-        "adFehler": st.ad_fehler
+        "adFehler": st.ad_fehler,
+        "adTeilweise": st.ad_teilweise
     })
 }
 
@@ -753,6 +757,35 @@ pub fn ou_pfad(dn: &str) -> String {
     ou.join(" / ")
 }
 
+/// Meldung eines PowerShell-Fehlers fuer die Oberflaeche kuerzen: ohne die Stelle im Skript ("In Zeile:11 Zeichen:3 + ..."),
+/// ohne die Huelle der Ausnahme (`Ausnahme beim Aufrufen von "FindOne" mit 0 Argument(en): "Text"`), einzeilig, hoechstens
+/// 300 Zeichen.
+fn ad_meldung_kuerzen(roh: &str) -> String {
+    let mut t = roh.trim();
+    for marke in ["In Zeile:", "At line:"] {
+        if let Some(p) = t.find(marke) {
+            t = &t[..p];
+        }
+    }
+    let einzeilig = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut m = einzeilig.as_str();
+    let umhuellt = m.starts_with("Ausnahme beim Aufrufen") || m.starts_with("Exception calling");
+    if umhuellt {
+        if let Some(p) = m.find("): \"") {
+            let innen = &m[p + 4..];
+            m = innen.strip_suffix('"').unwrap_or(innen).trim();
+        }
+    }
+    if m.is_empty() {
+        return "Unbekannter Fehler.".into();
+    }
+    if m.chars().count() > 300 {
+        let kurz: String = m.chars().take(300).collect();
+        return format!("{}...", kurz.trim_end());
+    }
+    m.to_string()
+}
+
 #[derive(Default, Clone)]
 struct AdEintrag {
     gefunden: bool,
@@ -762,6 +795,8 @@ struct AdEintrag {
     titel: String,
     ou: String,
     deaktiviert: bool,
+    /// Die Abfrage dieses Benutzers ist gescheitert (Verzeichnis nicht erreichbar); leer = Abfrage hat geklappt
+    fehler: String,
 }
 
 /// Benutzer im Active Directory suchen. Die Abfrage laeuft unter dem Konto des Servers (Windows, ADSI) und braucht deshalb
@@ -772,21 +807,51 @@ fn ad_abfragen(namen: &[String]) -> Result<Vec<AdEintrag>, String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     let eingabe: Vec<V> = namen.iter().map(|n| json!({"n": n, "f": format!("(&(objectCategory=person)(objectClass=user)(sAMAccountName={}))", anmeldung::ldap_filter_wert(n))})).collect();
+    // Jeder Benutzer wird einzeln abgefragt: Ein Fehler (Domaenencontroller kurz nicht erreichbar) bricht nicht den ganzen Stapel ab.
+    // Je Benutzer bis zu drei Versuche mit einem neuen Suchobjekt (es sucht sich dabei einen erreichbaren Controller). Scheitern zwei
+    // Benutzer hintereinander, ist das Verzeichnis nicht erreichbar: Der Rest des Stapels wird nicht mehr versucht.
     const SKRIPT: &str = r#"$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $roh = [Console]::In.ReadToEnd()
 $liste = @($roh | ConvertFrom-Json)
 $aus = @()
+$serie = 0
+$abbruch = ''
 foreach ($e in $liste) {
-  $s = New-Object System.DirectoryServices.DirectorySearcher
-  $s.Filter = $e.f
-  $s.PageSize = 2
-  [void]$s.PropertiesToLoad.AddRange(@('displayName','cn','mail','department','title','distinguishedName','userAccountControl'))
-  $r = $s.FindOne()
-  if ($r -eq $null) { $aus += [pscustomobject]@{ gefunden = $false } ; continue }
+  if ($abbruch -ne '') { $aus += [pscustomobject]@{ gefunden = $false; fehler = $abbruch } ; continue }
+  $r = $null
+  $fehler = ''
+  for ($v = 1; $v -le 3; $v++) {
+    $s = $null
+    try {
+      $s = New-Object System.DirectoryServices.DirectorySearcher
+      $s.Filter = $e.f
+      $s.PageSize = 2
+      [void]$s.PropertiesToLoad.AddRange(@('displayName','cn','mail','department','title','distinguishedName','userAccountControl'))
+      $r = $s.FindOne()
+      $fehler = ''
+      break
+    } catch {
+      $x = $_.Exception
+      while ($x.InnerException -ne $null) { $x = $x.InnerException }
+      $fehler = ($x.Message -replace '\s+', ' ').Trim()
+      if ($fehler -eq '') { $fehler = 'Unbekannter Fehler.' }
+      if ($v -lt 3) { Start-Sleep -Seconds (2 * $v) }
+    } finally {
+      if ($s -ne $null) { $s.Dispose() }
+    }
+  }
+  if ($fehler -ne '') {
+    $serie++
+    if ($serie -ge 2) { $abbruch = $fehler }
+    $aus += [pscustomobject]@{ gefunden = $false; fehler = $fehler }
+    continue
+  }
+  $serie = 0
+  if ($r -eq $null) { $aus += [pscustomobject]@{ gefunden = $false; fehler = '' } ; continue }
   $p = $r.Properties
   $g = { param($n) if ($p[$n].Count -gt 0) { [string]$p[$n][0] } else { '' } }
-  $aus += [pscustomobject]@{ gefunden = $true; anzeige = (& $g 'displayname'); cn = (& $g 'cn'); mail = (& $g 'mail'); abt = (& $g 'department'); titel = (& $g 'title'); dn = (& $g 'distinguishedname'); uac = (& $g 'useraccountcontrol') }
+  $aus += [pscustomobject]@{ gefunden = $true; fehler = ''; anzeige = (& $g 'displayname'); cn = (& $g 'cn'); mail = (& $g 'mail'); abt = (& $g 'department'); titel = (& $g 'title'); dn = (& $g 'distinguishedname'); uac = (& $g 'useraccountcontrol') }
 }
 ConvertTo-Json -InputObject @($aus) -Compress -Depth 4
 "#;
@@ -816,7 +881,7 @@ ConvertTo-Json -InputObject @($aus) -Compress -Depth 4
         return Err(if e.is_empty() {
             "Die Abfrage des Active Directory ist fehlgeschlagen.".into()
         } else {
-            e
+            ad_meldung_kuerzen(&e)
         });
     }
     let text = String::from_utf8_lossy(&o.stdout)
@@ -832,6 +897,13 @@ ConvertTo-Json -InputObject @($aus) -Compress -Depth 4
     Ok(arr
         .iter()
         .map(|x| {
+            let fehler = x.s("fehler");
+            if !fehler.is_empty() {
+                return AdEintrag {
+                    fehler,
+                    ..Default::default()
+                };
+            }
             if !x.b("gefunden") {
                 return AdEintrag::default();
             }
@@ -848,6 +920,7 @@ ConvertTo-Json -InputObject @($aus) -Compress -Depth 4
                 titel: x.s("titel"),
                 ou: ou_pfad(&x.s("dn")),
                 deaktiviert: uac & 2 != 0,
+                fehler: String::new(),
             }
         })
         .collect())
@@ -859,7 +932,10 @@ fn ad_abfragen(_namen: &[String]) -> Result<Vec<AdEintrag>, String> {
     Err("Der Abgleich mit dem Active Directory gibt es nur unter Windows.".into())
 }
 
-fn update_benutzer_ad(max: i64) -> R<i64> {
+/// Liefert die Zahl der gespeicherten Benutzer und einen Hinweis, wenn einzelne Benutzer nicht abfragbar waren (sonst leer).
+/// Gescheiterte Benutzer werden nicht gespeichert, damit der naechste Lauf sie erneut abfragt (nicht als "nicht gefunden").
+/// Scheitert die Abfrage insgesamt, ist das Ergebnis ein Fehler.
+fn update_benutzer_ad(max: i64) -> R<(i64, String)> {
     let tage = einst::get_int("druckserver.ad_tage", 7).max(1);
     let grenze = util::jetzt() - CDur::days(tage);
     let seit = util::jetzt() - CDur::days(90);
@@ -868,21 +944,50 @@ fn update_benutzer_ad(max: i64) -> R<i64> {
         &prm! {"s" => util::iso_zeit(&seit), "g" => util::iso_zeit(&grenze)},
     )?;
     if rows.is_empty() {
-        return Ok(0);
+        return Ok((0, String::new()));
     }
     let namen: Vec<String> = rows.iter().map(|r| util::s(&r[0])).collect();
-    let erg = match ad_abfragen(&namen) {
-        Ok(e) => {
-            ST.lock().unwrap().ad_fehler.clear();
-            e
-        }
-        Err(m) => {
-            ST.lock().unwrap().ad_fehler = m.clone();
-            return Err(Err::other(m));
-        }
+    let ad_gescheitert = |m: String| {
+        let mut st = ST.lock().unwrap();
+        st.ad_fehler = m.clone();
+        st.ad_teilweise = false;
+        Err::other(m)
     };
+    let erg = match ad_abfragen(&namen) {
+        Ok(e) => e,
+        Err(m) => return Err(ad_gescheitert(ad_meldung_kuerzen(&m))),
+    };
+    let gescheitert = erg.iter().filter(|e| !e.fehler.is_empty()).count();
+    if gescheitert > 0 && gescheitert == erg.len() {
+        return Err(ad_gescheitert(ad_meldung_kuerzen(&erg[0].fehler)));
+    }
+    let mut hinweis = String::new();
+    {
+        let mut st = ST.lock().unwrap();
+        if gescheitert == 0 {
+            st.ad_fehler.clear();
+            st.ad_teilweise = false;
+        } else {
+            let grund = erg
+                .iter()
+                .find(|e| !e.fehler.is_empty())
+                .map(|e| ad_meldung_kuerzen(&e.fehler))
+                .unwrap_or_default();
+            hinweis = format!(
+                "Bei {} von {} Benutzern ist die Abfrage fehlgeschlagen: {}",
+                gescheitert,
+                erg.len(),
+                grund
+            );
+            st.ad_fehler = hinweis.clone();
+            st.ad_teilweise = true;
+        }
+    }
     let mut n = 0;
     for (name, e) in namen.iter().zip(erg.iter()) {
+        if !e.fehler.is_empty() {
+            continue;
+        }
         let status = if !e.gefunden {
             "nicht gefunden"
         } else if e.deaktiviert {
@@ -896,7 +1001,7 @@ fn update_benutzer_ad(max: i64) -> R<i64> {
         )?;
         n += 1;
     }
-    Ok(n)
+    Ok((n, hinweis))
 }
 
 // ---------------------------- Aufbewahrung ----------------------------
@@ -935,7 +1040,7 @@ fn lauf() -> R<DruckErgebnis> {
                 st.letzter_ad
                     .map(|l| l.elapsed().as_secs_f64() / 60.0)
                     .unwrap_or(1e9),
-                !st.ad_fehler.is_empty(),
+                !st.ad_fehler.is_empty() && !st.ad_teilweise,
             )
         };
         let mut faellig = seit >= 30.0 || (res.neu > 0 && seit >= 1.0);
@@ -945,7 +1050,15 @@ fn lauf() -> R<DruckErgebnis> {
         if faellig {
             ST.lock().unwrap().letzter_ad = Some(Instant::now());
             match update_benutzer_ad(60) {
-                Ok(n) => res.ad_anzahl = n,
+                Ok((n, hinweis)) => {
+                    res.ad_anzahl = n;
+                    if !hinweis.is_empty() {
+                        res.meldung = format!(
+                            "Abgleich mit dem Active Directory unvollstaendig: {}",
+                            hinweis
+                        );
+                    }
+                }
                 Err(e) => {
                     res.meldung = format!(
                         "Abgleich mit dem Active Directory nicht moeglich: {}",
@@ -1117,6 +1230,27 @@ mod tests {
     fn konto_normalisieren() {
         assert_eq!(norm_benutzer("CORP\\Mueller"), "mueller");
         assert_eq!(norm_benutzer("Max.Muster@example.org"), "max.muster");
+    }
+
+    #[test]
+    fn ad_meldung_ohne_skriptstelle() {
+        // Fehlertext, wie PowerShell ihn ausgibt (deutsch, mit Stelle im Skript und Zeigerzeile)
+        let roh = "Ausnahme beim Aufrufen von \"FindOne\" mit 0 Argument(en): \"Der Verzeichnisdienst ist nicht verfügbar. \"\r\nIn Zeile:11 Zeichen:3\r\n+   $r = $s.FindOne()\r\n+   ~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : COMException\r\n";
+        assert_eq!(
+            ad_meldung_kuerzen(roh),
+            "Der Verzeichnisdienst ist nicht verfügbar."
+        );
+        // englische Ausgabe
+        let en = "Exception calling \"FindOne\" with \"0\" argument(s): \"The server is not operational.\"\nAt line:11 char:3";
+        assert_eq!(ad_meldung_kuerzen(en), "The server is not operational.");
+        // andere Meldungen bleiben, nur einzeilig
+        assert_eq!(
+            ad_meldung_kuerzen("Der Zugriff\r\nwurde verweigert.\n"),
+            "Der Zugriff wurde verweigert."
+        );
+        assert_eq!(ad_meldung_kuerzen("  \n "), "Unbekannter Fehler.");
+        let lang = "x".repeat(500);
+        assert_eq!(ad_meldung_kuerzen(&lang).chars().count(), 303);
     }
 
     #[test]
